@@ -1044,6 +1044,37 @@ function btn(text, callback_data) {
   return { text, callback_data };
 }
 
+/* ===== Кастомные эмодзи-логотипы на кнопках (Bot API: icon_custom_emoji_id) =====
+   USE_EMOJI_LOGOS = false -> всё как раньше, обычные эмодзи в тексте кнопок. */
+const USE_EMOJI_LOGOS = true;
+const LOGO = {
+  donpley: "5206262530468524817",
+  support: "5206537369720762584",
+  pubg: "5206572025811874302",
+  tg: "5206351122758939582",
+  roblox: "5206659089093929863",
+  discord: "5206620125150622626",
+  steam: "5206643738880815808",
+  freefire: "5206479752734486068",
+  genshin: "5206224992454352384",
+  hsr: "5206585314440687392",
+  brawl: "5206371794436533584",
+  ps: "5206419670436982538",
+  standoff: "5206599419113287861",
+  tiktok: "5206182094321003667",
+  apple: "5206211197019400495",
+};
+/* Вешает логотип на готовую кнопку: убирает обычный эмодзи в начале текста и ставит кастомный. */
+function lobj(button, logo) {
+  const id = LOGO[logo];
+  if (!USE_EMOJI_LOGOS || !id) return button;
+  const text = String(button.text).replace(/^[^\p{L}\p{N}]+/u, "") || button.text;
+  return { ...button, text, icon_custom_emoji_id: id };
+}
+function lbtn(text, callback_data, logo) {
+  return lobj(btn(text, callback_data), logo);
+}
+
 /* ================= DONIX API ================= */
 
 async function donixRequest(env, path, method = "GET", body = null) {
@@ -1963,7 +1994,7 @@ function twoPerRow(buttons) {
 
 function mainMenuKeyboard(lang) {
   return ikb([
-    ...(APP_URL ? [[{ text: "🛍 Открыть магазин", web_app: { url: APP_URL } }]] : []),
+    ...(APP_URL ? [[lobj({ text: "🛍 Открыть магазин", web_app: { url: APP_URL } }, "donpley")]] : []),
     [btn(t(lang, "btn_games"), "menu:games")],
     [btn(t(lang, "btn_wallet"), "wallet:home"), btn(t(lang, "btn_orders"), "orders:list")],
     [btn(t(lang, "btn_promo"), "promo:enter"), btn(t(lang, "btn_profile"), "profile:home")],
@@ -1973,7 +2004,7 @@ function mainMenuKeyboard(lang) {
       { text: t(lang, "btn_channel"), url: "https://t.me/DonPley" },
     ],
     [
-      { text: t(lang, "btn_support"), url: "https://t.me/nurt1lek_ff" },
+      lobj({ text: t(lang, "btn_support"), url: "https://t.me/nurt1lek_ff" }, "support"),
       btn(t(lang, "btn_lang"), "lang:menu"),
     ],
   ]);
@@ -1984,24 +2015,24 @@ function mainMenuKeyboard(lang) {
 async function gamesMenuKeyboard(db, lang) {
   const rbxOn = await isRobloxEnabled(db);
   const items = [
-    btn(t(lang, "btn_freefire"), "cat:freefire"),
-    btn(t(lang, "btn_pubg"), "menu:pubg"),
+    lbtn(t(lang, "btn_freefire"), "cat:freefire", "freefire"),
+    lbtn(t(lang, "btn_pubg"), "menu:pubg", "pubg"),
     btn(t(lang, "btn_mlbb"), "cat:mlbb"),
     btn(t(lang, "btn_codm"), "cat:codm"),
-    btn(t(lang, "btn_genshin"), "cat:genshin"),
+    lbtn(t(lang, "btn_genshin"), "cat:genshin", "genshin"),
   ];
-  if (rbxOn) items.push(btn(t(lang, "btn_roblox"), "cat:roblox"));
+  if (rbxOn) items.push(lbtn(t(lang, "btn_roblox"), "cat:roblox", "roblox"));
   items.push(
-    btn(t(lang, "btn_hsr"), "cat:hsr"),
+    lbtn(t(lang, "btn_hsr"), "cat:hsr", "hsr"),
     btn(t(lang, "btn_arena"), "cat:arena"),
     btn(t(lang, "btn_rivals"), "cat:rivals"),
     btn(t(lang, "btn_oxide"), "cat:oxide")
   );
   const rows = twoPerRow(items);
   // Сервисы всегда в самом низу, каждый отдельной строкой: Telegram, Discord, Steam.
-  rows.push([btn(t(lang, "btn_tg"), "menu:tg")]);
-  rows.push([btn(t(lang, "btn_discord"), "cat:discord")]);
-  rows.push([btn(t(lang, "btn_steam"), "cat:steam")]);
+  rows.push([lbtn(t(lang, "btn_tg"), "menu:tg", "tg")]);
+  rows.push([lbtn(t(lang, "btn_discord"), "cat:discord", "discord")]);
+  rows.push([lbtn(t(lang, "btn_steam"), "cat:steam", "steam")]);
   if (await isMvpTestEnabled(db)) rows.push([btn(t(lang, "btn_mvp_test"), "cat:mvp_test")]);
   rows.push([btn(t(lang, "btn_back"), "menu:games"), btn(t(lang, "btn_home"), "menu:home")]);
   return ikb(rows);
@@ -2019,11 +2050,11 @@ const GAMES_CHOOSER_TEXT = "🎮 <b>Игры и сервисы</b>\n\n🛠 <b>И
 
 function manualMenuKeyboard() {
   return ikb([
-    [btn("🔥 Brawl Stars", "menu:brawl"), btn("🔫 Standoff 2", "cat:m_standoff")],
+    [lbtn("🔥 Brawl Stars", "menu:brawl", "brawl"), lbtn("🔫 Standoff 2", "cat:m_standoff", "standoff")],
     [btn("🚗 Black Russia", "cat:m_blackrussia"), btn("🚘 GRAND Mobile", "cat:m_grand")],
     [btn("🪆 Матрёшка RP", "cat:m_matryoshka"), btn("🏝 Oxide Survival", "cat:m_oxide")],
-    [btn("🎵 TikTok", "cat:m_tiktok"), btn("⛏ Minecraft", "menu:mc")],
-    [btn("🍎 Apple", "cat:m_apple"), btn("🎮 PlayStation", "cat:m_ps")],
+    [lbtn("🎵 TikTok", "cat:m_tiktok", "tiktok"), btn("⛏ Minecraft", "menu:mc")],
+    [lbtn("🍎 Apple", "cat:m_apple", "apple"), lbtn("🎮 PlayStation", "cat:m_ps", "ps")],
     [btn("⬅️ Назад", "menu:games"), btn("🏠 Главное меню", "menu:home")],
   ]);
 }
@@ -6677,7 +6708,7 @@ async function routePaymentWebhook(env, db, request, ctx) {
         const buyerLang = buyer.lang || "ru";
         if (order.guest && order.contact) {
           try {
-            await sendMessage(env, env.ADMIN_ID, `🌐 Гостевой заказ №${order.orderNumber} оплачен (без Telegram)\nWhatsApp: ${order.contact}\nТовар: ${order.itemName}\nСумма: ${fmtSom(order.total)} сом`);
+            await sendMessage(env, env.ADMIN_ID, `🌐 Гостевой заказ №${order.orderNumber} оплачен (без Telegram)\nГость ID: ${guestCode(order.userId)}\nWhatsApp: ${order.contact}\nТовар: ${order.itemName}\nСумма: ${fmtSom(order.total)} сом`);
           } catch (e) {
             console.log("guest admin notify error", String(e));
           }
@@ -6758,6 +6789,11 @@ const MA_CORS = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Max-Age": "86400",
 };
+
+function guestCode(userId) {
+  const id = String(userId == null ? "" : userId);
+  return id.startsWith("g_") ? "G-" + id.slice(2, 10).toUpperCase() : "";
+}
 
 function maJson(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -7125,7 +7161,7 @@ async function handleMiniApi(env, db, request, ctx) {
       }
     }
     if (!tu) return maJson({ error: "auth" }, 401);
-    if (tu.guest && (path === "/api/topup" || path === "/api/review" || path.startsWith("/api/admin/"))) return maJson({ error: "auth" }, 403);
+    if (tu.guest && (path === "/api/topup" || path.startsWith("/api/admin/"))) return maJson({ error: "auth" }, 403);
     if (tu.web && path.startsWith("/api/admin/")) return maJson({ error: "auth" }, 403); // админка только из Telegram
     const clean = (s) => String(s == null ? "" : s).trim();
     const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
@@ -7166,6 +7202,7 @@ async function handleMiniApi(env, db, request, ctx) {
         earned: fmtSom(u.referralEarnings || 0),
         refLink: bot && !tu.guest ? `https://t.me/${bot}?start=ref_${tu.id}` : "",
         guest: !!tu.guest,
+        gcode: tu.guest ? guestCode(tu.id) : "",
         web: !!tu.web,
       });
     }
@@ -7239,6 +7276,70 @@ async function handleMiniApi(env, db, request, ctx) {
       return maJson({ ok: true, discount: check.discount, total: round2(sum - check.discount) });
     }
 
+    if (path === "/api/gift-check" && request.method === "POST") {
+      // Подарочный промокод Free Fire: показывает, какой товар достанется бесплатно.
+      const code = String(body.promo || "").trim().toUpperCase();
+      if (!code) return maJson({ error: "bad_promo" }, 400);
+      const gp = await getJSON(db, kvKeyPromo(code));
+      if (!gp || gp.type !== "gift" || !gp.gift || gp.gift.catKey !== "freefire") return maJson({ gift: false });
+      const gcheck = await validatePromo(db, code, tu.id, 0);
+      if (!gcheck.ok) return maJson({ error: gcheck.reason || "bad_promo" }, 400);
+      const gitem = await findItem(db, "freefire", gp.gift.itemId);
+      if (!gitem) return maJson({ error: "bad_promo" }, 400);
+      return maJson({ gift: true, name: gitem.name });
+    }
+
+    if (path === "/api/gift-claim" && request.method === "POST") {
+      // Выдача подарка по промокоду без оплаты (только Free Fire).
+      const code = String(body.promo || "").trim().toUpperCase();
+      const uid = String(body.uid == null ? "" : body.uid).trim();
+      const gp = code ? await getJSON(db, kvKeyPromo(code)) : null;
+      if (!gp || gp.type !== "gift" || !gp.gift || gp.gift.catKey !== "freefire") return maJson({ error: "bad_promo" }, 400);
+      if (await isFreefireMaintenance(db)) return maJson({ error: "maintenance" }, 400);
+      if (uid.length < 2 || uid.length > 64) return maJson({ error: "bad_input" }, 400);
+      let gContact = null;
+      if (tu.guest) {
+        const c = String(body.contact || "").replace(/[\s()-]/g, "");
+        if (!/^\+?\d{9,15}$/.test(c)) return maJson({ error: "bad_contact" }, 400);
+        gContact = c.startsWith("+") ? c : "+" + c;
+      }
+      const gcat = CATALOG.freefire;
+      const gitem = await findItem(db, "freefire", gp.gift.itemId);
+      if (!gcat || !gitem) return maJson({ error: "bad_promo" }, 400);
+      const gcheck = await validatePromo(db, code, tu.id, 0);
+      if (!gcheck.ok) return maJson({ error: gcheck.reason || "bad_promo" }, 400);
+      let gUid = { UID: uid };
+      if (gcat.validateNick) {
+        const v = await maValidateNick(env, db, "freefire", gitem, uid);
+        if (v.error) return maJson({ error: v.error }, 400);
+        if (v.nick) gUid = { UID: uid, "Ник": v.nick };
+      }
+      const glines = [{ itemId: gitem.id, name: gitem.name, qty: 1, price: gitem.price, lineTotal: gitem.price }];
+      const gorder = await createOrder(db, { userId: tu.id, category: "freefire", itemId: gitem.id, itemName: gitem.name, price: gitem.price, discount: gitem.price, total: 0, uidData: gUid, promoCode: code, items: glines });
+      gorder.source = "miniapp";
+      if (tu.guest) { gorder.guest = true; gorder.contact = gContact; }
+      const gfirst = await idempotentOnce(db, "giftclaim", gorder.internalId);
+      if (!gfirst) return maJson({ error: "bad_input" }, 400);
+      gorder.isGift = true;
+      gorder.status = "paid";
+      gorder.paymentMethod = "gift";
+      await saveOrder(db, gorder);
+      await consumePromo(db, code, tu.id);
+      const gUser = await getUser(db, tu.id);
+      const gLang = (gUser && gUser.lang) || "ru";
+      const gtail = (async () => {
+        try {
+          await processDonixOrder(env, db, gorder, gLang, tu.id);
+        } catch (e) {
+          console.log("miniapp gift tail error", String(e));
+          await notifyAdminDonix(env, `подарочный заказ №${gorder.orderNumber} не отправлен: ${String(e).slice(0, 200)}. /retryorder ${gorder.orderNumber}`);
+        }
+      })();
+      if (ctx && ctx.waitUntil) ctx.waitUntil(gtail);
+      else await gtail;
+      return maJson({ orderNumber: gorder.orderNumber });
+    }
+
     if (path === "/api/topup" && request.method === "POST") {
       // Пополнение баланса из мини-аппа: та же заявка topup:* и Finik-платёж, что и в боте;
       // зачисление делает /payment-webhook (walletTopUpCredit), баланс общий с ботом.
@@ -7295,8 +7396,8 @@ async function handleMiniApi(env, db, request, ctx) {
       list.unshift({
         id: crypto.randomUUID(),
         userId: tu.id,
-        name: String(tu.first_name || tu.username || "Покупатель").slice(0, 30),
-        mask: `ID ${idStr.slice(0, 4)} • • • ${idStr.slice(-2)}`,
+        name: String(tu.guest ? "Гость" : tu.first_name || tu.username || "Покупатель").slice(0, 30),
+        mask: tu.guest ? `Гость ${guestCode(tu.id)}` : `ID ${idStr.slice(0, 4)} • • • ${idStr.slice(-2)}`,
         sum: fmtSom(o.total),
         date: fmtDateRu(new Date().toISOString()),
         text,
@@ -7374,7 +7475,7 @@ async function handleMiniApi(env, db, request, ctx) {
             return {
               no: o.orderNumber,
               date: fmtDateRu(o.createdAt),
-              who: o.guest ? "Гость (без Telegram)" : usr && usr.username ? `@${usr.username} (${o.userId})` : String(o.userId),
+              who: o.guest ? `Гость ${guestCode(o.userId)} (веб)` : usr && usr.username ? `@${usr.username} (${o.userId})` : String(o.userId),
               item: `${cat ? cat.name : o.category}: ${o.itemName}`,
               uid: Object.entries(o.uidData || {}).map(([k, v]) => `${k}: ${v}`).join("  "),
               p: fmtSom(o.total),
