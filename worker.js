@@ -7049,7 +7049,10 @@ async function maCreateOrder(env, db, tu, b, ctx) {
   // Промокод: из поля мини-аппа или активированный ранее в боте. Steam — без скидок.
   let discount = 0;
   let promoCode = null;
-  if (catKey !== "steam") {
+  // На сайте (веб-версия вне Telegram: гость или вход через бота) промокоды не работают — только внутри Telegram.
+  if (tu.guest || tu.web) {
+    if (clean(b.promo)) return { error: "promo_web_disabled" };
+  } else if (catKey !== "steam") {
     const given = clean(b.promo).toUpperCase();
     const code = given || (await db.get(kvKeyActivePromo(userId))) || "";
     if (code) {
@@ -7247,6 +7250,11 @@ async function handleMiniApi(env, db, request, ctx) {
       const v = await maValidateNick(env, db, catKey, item, uid);
       if (v.error) return maJson({ error: v.error }, 400);
       return maJson({ nick: v.nick || null });
+    }
+
+    // Промокоды (в т.ч. подарочные) на сайте отключены: работают только в мини-аппе внутри Telegram.
+    if ((tu.guest || tu.web) && (path === "/api/check-promo" || path === "/api/gift-check" || path === "/api/gift-claim")) {
+      return maJson({ error: "promo_web_disabled" }, 403);
     }
 
     if (path === "/api/check-promo" && request.method === "POST") {
