@@ -719,6 +719,11 @@ const MANUAL_CATS = {
     prompt: "🏝 Oxide Survival Island\n\nНапишите ваш <b>ID и ник в игре</b>.",
     items: mkManual("ox", [["elite", "🎫 Боевой пропуск Elite", 820], ["500p", "👑 500 Монет + 14 дней Premium", 1150], ["50", "🪙 50 + 5 Монет", 222], ["125", "🪙 125 + 20 Монет", 505], ["250", "🪙 250 + 65 Монет", 1094], ["500", "🪙 500 + 175 Монет", 2088], ["1250", "🪙 1250 + 500 Монет", 5145], ["2500", "🪙 2500 + 1250 Монет", 11015], ["7500", "🪙 7500 + 3750 Монет", 30155], ["bp25", "💳 25 BP Coins", 545], ["bp75", "💳 75 BP Coins", 1806], ["bp250", "💳 250 BP Coins", 5045]]),
   },
+  m_roblox: {
+    manual: true, name: "Roblox", inputType: "manual", uidLabel: "Ник Roblox",
+    prompt: "🔲 Roblox\n\n📝 Напишите в чат <b>юзернейм Roblox</b> — тот, что после @\n\n💡 Где найти? Юзернейм после @ находится под именем в профиле Roblox. Имя сверху не подойдёт.",
+    items: mkManual("rbm", [["80", "80 R$", 95], ["100", "100 R$", 120], ["200", "200 R$", 235], ["300", "300 R$", 330], ["400", "400 R$", 440], ["500", "500 R$", 500], ["600", "600 R$", 600], ["700", "700 R$", 700], ["800", "800 R$", 800], ["900", "900 R$", 900], ["1000", "1000 R$", 1000], ["1500", "1500 R$", 1500], ["2000", "2000 R$", 2000], ["2500", "2500 R$", 2500], ["3000", "3000 R$", 3000], ["3500", "3500 R$", 3500], ["4000", "4000 R$", 4000], ["4500", "4500 R$", 4500]]),
+  },
   m_tiktok: {
     manual: true, name: "TikTok", inputType: "manual", uidLabel: "Аккаунт",
     prompt: "🎵 TikTok\n\nНапишите ваш <b>логин (@username)</b> в TikTok.",
@@ -2055,45 +2060,60 @@ function manualMenuKeyboard() {
     [btn("🪆 Матрёшка RP", "cat:m_matryoshka"), btn("🏝 Oxide Survival", "cat:m_oxide")],
     [lbtn("🎵 TikTok", "cat:m_tiktok", "tiktok"), btn("⛏ Minecraft", "menu:mc")],
     [lbtn("🍎 Apple", "cat:m_apple", "apple"), lbtn("🎮 PlayStation", "cat:m_ps", "ps")],
+    [lbtn("🔲 Roblox", "cat:m_roblox", "roblox")],
     [btn("⬅️ Назад", "menu:games"), btn("🏠 Главное меню", "menu:home")],
   ]);
 }
-const MANUAL_MENU_TEXT = "🛠 <b>Игры вручную</b>\n\n✅ Выберите товар и нажмите «Оплатить» — откроется чат с оператором, текст заказа уже готов\n⚡ Оператор отвечает быстро, подскажет как оплатить и выдаст заказ лично\n🔥 Выгодные цены в сомах\n\nВыберите игру или сервис 👇";
+const MANUAL_MENU_TEXT = "🛠 <b>Игры вручную</b>\n\n✅ Выберите товар, оплатите по QR-коду и нажмите «Я оплатил»\n⚡ Оператор выдаст заказ лично — в течение часа\n🔥 Выгодные цены в сомах\n\nВыберите игру или сервис 👇";
 
 
-/* Ручной заказ: без оплаты в боте. Клиент видит итог, «Оплатить» открывает чат с оператором с готовым текстом, «Отменить» отменяет. */
-function sendManualSummary(env, lang, chatId, messageId, userId, from, data, uidData) {
+/* Фото в чат (по file_id, который админ сохранил командами /setqr и /setnickpic). */
+async function sendPhoto(env, chatId, photo, caption, replyMarkup) {
+  const res = await tgCall(env, "sendPhoto", { chat_id: chatId, photo, caption, parse_mode: "HTML", reply_markup: replyMarkup });
+  if (!res.ok && /parse entities|can't find end tag|unsupported start tag/i.test(res.description || "")) {
+    return tgCall(env, "sendPhoto", { chat_id: chatId, photo, caption: stripHtmlTags(caption), reply_markup: replyMarkup });
+  }
+  return res;
+}
+
+/* Ручной заказ: клиент видит итог и QR для оплаты, после перевода жмёт «Я оплатил» — заказ уходит оператору. */
+async function sendManualSummary(env, lang, chatId, messageId, userId, from, data, uidData) {
+  const db = env.DB;
   const kg = lang === "kg";
   const cat = CATALOG[data.catKey] || {};
   const admin = String(env.ADMIN_USERNAME || "nurt1lek_ff").replace(/^@/, "");
   const dataLines = uidData ? Object.entries(uidData).map(([k, v]) => `${k}: ${v}`) : [];
-  const dmText = [
-    "Здравствуйте! Хочу заказать в DonPley.",
-    `Игра/сервис: ${cat.name || data.catKey}`,
-    `Товар: ${data.itemName}`,
-    `Сумма: ${fmtSom(data.price)} сом`,
-    ...dataLines,
-    `Мой Telegram ID: ${userId}${from && from.username ? ` (@${from.username})` : ""}`,
-  ].join("\n");
+  // Черновик заказа живёт сутки; заказ создаётся только когда клиент нажмёт «Я оплатил».
+  const draftId = crypto.randomUUID().slice(0, 8);
+  await db.put(`mandraft:${draftId}`, JSON.stringify({ userId, data, uidData: uidData || {} }), { expirationTtl: 86400 });
+  const qr = await db.get("config:img_qr");
   const shown = [
     kg ? "🧾 <b>Буюртмаңыз</b>" : "🧾 <b>Ваш заказ</b>",
     "",
     `🎮 ${escHtml(cat.name || data.catKey)}`,
     `🛒 ${escHtml(data.itemName)}`,
-    `💰 ${kg ? "Сумма" : "Сумма"}: <b>${fmtSom(data.price)} сом</b>`,
+    `💰 Сумма: <b>${fmtSom(data.price)} сом</b>`,
     ...dataLines.map((l) => `📝 ${escHtml(l)}`),
     "",
-    kg
-      ? "«Төлөө» баскычын басыңыз — операторго чат ачылат, текст даяр, жөн гана жөнөтүңүз. Төлөм боюнча оператор өзү жооп берет."
-      : "Нажмите «Оплатить» — откроется чат с оператором, текст уже готов, вам останется только отправить. Как оплатить, подскажет оператор.",
+    qr
+      ? kg
+        ? "💳 QR-код аркылуу так ушул сумманы төлөңүз (MBank).\n\n📎 Төлөгөндөн кийин ушул жерге чекти (сүрөт же файл) жөнөтүңүз — буйрутма иштетүүгө кетет."
+        : "💳 Оплатите ровно эту сумму по QR-коду (MBank).\n\n📎 После оплаты отправьте сюда чек — фото или файл. Заказ уйдёт в обработку."
+      : kg
+        ? "💳 Төлөм реквизиттерин операторден сураңыз.\n\n📎 Төлөгөндөн кийин ушул жерге чекти (сүрөт же файл) жөнөтүңүз."
+        : "💳 Реквизиты для оплаты запросите у оператора.\n\n📎 После оплаты отправьте сюда чек — фото или файл.",
   ].join("\n");
-  const kb = {
-    inline_keyboard: [
-      [{ text: kg ? "💳 Төлөө" : "💳 Оплатить", url: `https://t.me/${admin}?text=${encodeURIComponent(dmText)}` }],
-      [{ text: kg ? "❌ Жокко чыгаруу" : "❌ Отменить", callback_data: "mancancel" }],
-    ],
-  };
-  return messageId ? editMessage(env, chatId, messageId, shown, kb) : sendMessage(env, chatId, shown, kb);
+  await setState(db, userId, { step: "await_receipt", data: { draftId } });
+  const rows = [];
+  if (!qr) rows.push([{ text: kg ? "📩 Операторго жазуу" : "📩 Написать оператору", url: `https://t.me/${admin}` }]);
+  rows.push([btn(kg ? "❌ Жокко чыгаруу" : "❌ Отменить", "mancancel")]);
+  const kb = { inline_keyboard: rows };
+  if (messageId) await deleteMessage(env, chatId, messageId);
+  if (qr) {
+    const r = await sendPhoto(env, chatId, qr, shown, kb);
+    if (r && r.ok) return r;
+  }
+  return sendMessage(env, chatId, shown, kb);
 }
 
 function pubgMenuKeyboard(lang) {
@@ -2738,8 +2758,41 @@ async function handleCallbackQuery(env, db, cq) {
     if (ns === "mancancel") {
       await clearState(db, userId);
       await clearCart(db, userId);
-      await editMessage(env, chatId, messageId, lang === "kg" ? "❌ Буюртма жокко чыгарылды." : "❌ Заказ отменён.", ikb([[btn(lang === "kg" ? "🛠 Кол менен оюндар" : "🛠 Игры вручную", "menu:manual")], [btn(t(lang, "btn_home"), "menu:home")]]));
+      await deleteMessage(env, chatId, messageId); // сообщение может быть фото с QR
+      await sendMessage(env, chatId, lang === "kg" ? "❌ Буюртма жокко чыгарылды." : "❌ Заказ отменён.", ikb([[btn(lang === "kg" ? "🛠 Кол менен оюндар" : "🛠 Игры вручную", "menu:manual")], [btn(t(lang, "btn_home"), "menu:home")]]));
       return answerCallback(env, cq.id);
+    }
+
+    if (ns === "manpaid") {
+      // Клиент нажал «Я оплатил»: создаём заказ и отправляем оператору (оплата по QR проверяется админом).
+      const draft = await getJSON(db, `mandraft:${a}`);
+      if (!draft || String(draft.userId) !== String(userId)) {
+        await answerCallback(env, cq.id, lang === "kg" ? "Буюртма жөнөтүлгөн же эскирген." : "Заказ уже отправлен или устарел.", true);
+        return;
+      }
+      await db.delete(`mandraft:${a}`);
+      const d = draft.data;
+      const order = await createOrder(db, {
+        userId,
+        category: d.catKey,
+        itemId: d.itemId,
+        itemName: d.itemName,
+        price: d.price,
+        discount: 0,
+        total: d.price,
+        uidData: draft.uidData || {},
+        promoCode: null,
+        items: d.items,
+      });
+      order.status = "paid";
+      order.paymentMethod = "qr";
+      await saveOrder(db, order);
+      await clearState(db, userId);
+      await clearCart(db, userId);
+      await answerCallback(env, cq.id);
+      await deleteMessage(env, chatId, messageId);
+      await processManualOrder(env, db, order, lang, chatId);
+      return;
     }
 
     if (ns === "cartnext") {
@@ -2779,7 +2832,15 @@ async function handleCallbackQuery(env, db, cq) {
         await sendManualSummary(env, lang, chatId, messageId, userId, cq.from, stateData, null);
       } else if (cat.manual) {
         await setState(db, userId, { step: "await_uid", data: stateData });
-        await editMessage(env, chatId, messageId, cat.prompt || "Напишите данные для выдачи заказа:", backHomeKeyboard(lang));
+        const promptPic = cat.promptPhoto ? await db.get("config:img_nick") : null;
+        const promptText = cat.prompt || "Напишите данные для выдачи заказа:";
+        if (promptPic) {
+          await deleteMessage(env, chatId, messageId);
+          const pr = await sendPhoto(env, chatId, promptPic, promptText, backHomeKeyboard(lang));
+          if (!pr || !pr.ok) await sendMessage(env, chatId, promptText, backHomeKeyboard(lang));
+        } else {
+          await editMessage(env, chatId, messageId, promptText, backHomeKeyboard(lang));
+        }
       } else if (cat.inputType === "ml_id") {
         await setState(db, userId, { step: "await_ml_player", data: stateData });
         await editMessage(env, chatId, messageId, t(lang, "enter_player_id_mlbb"), backHomeKeyboard(lang));
@@ -3182,12 +3243,29 @@ async function processManualOrder(env, db, order, lang, chatId) {
   if (fresh.items) fresh.items.forEach((l) => { if (l.status === "pending") l.status = "processing"; });
   await saveOrder(db, fresh);
   const buyer = await getUser(db, fresh.userId);
-  await sendMessage(
-    env,
-    fresh.userId,
-    `🛠 Заказ №${fresh.orderNumber} оплачен и передан оператору.\nОн выдаст его вручную — вы получите уведомление, как только всё будет готово.`,
-    backHomeKeyboard(lang)
-  );
+  const isQr = fresh.paymentMethod === "qr";
+  const adminUser = String(env.ADMIN_USERNAME || "nurt1lek_ff").replace(/^@/, "");
+  if (isQr) {
+    const kg = lang === "kg";
+    await sendMessage(
+      env,
+      fresh.userId,
+      kg
+        ? `✅ №${fresh.orderNumber} буюртма кабыл алынды.\n\n⏳ Иштелүүдө — бир сааттын ичинде аткарылат.\nЭгер бир нерсе туура эмес болсо, администраторго кайрылыңыз.`
+        : `✅ Заказ №${fresh.orderNumber} принят.\n\n⏳ Обрабатывается — в течение часа будет выполнен.\nЕсли что-то пойдёт не так, обратитесь к администратору.`,
+      ikb([
+        [{ text: kg ? "🆘 Администратор" : "🆘 Администратор", url: `https://t.me/${adminUser}` }],
+        [btn(t(lang, "btn_home"), "menu:home")],
+      ])
+    );
+  } else {
+    await sendMessage(
+      env,
+      fresh.userId,
+      `🛠 Заказ №${fresh.orderNumber} оплачен и передан оператору.\nОн выдаст его вручную — вы получите уведомление, как только всё будет готово.`,
+      backHomeKeyboard(lang)
+    );
+  }
   const cat = CATALOG[fresh.category];
   const data = Object.entries(fresh.uidData || {}).map(([k, v]) => `${escHtml(k)}: <b>${escHtml(v)}</b>`).join("\n");
   const who = `<a href="tg://user?id=${fresh.userId}">${escHtml(buyer.username ? "@" + buyer.username : String(fresh.userId))}</a> (ID ${fresh.userId})`;
@@ -3195,13 +3273,14 @@ async function processManualOrder(env, db, order, lang, chatId) {
     `🛠 <b>РУЧНОЙ ЗАКАЗ №${fresh.orderNumber}</b>`,
     `🎮 ${escHtml(cat ? cat.name : fresh.category)}`,
     `📦 ${escHtml(fresh.itemName)}`,
-    `💰 ${fmtSom(fresh.total)} сом (оплачен)`,
+    isQr ? `💰 ${fmtSom(fresh.total)} сом (клиент отправил чек — сверьте поступление в MBank)` : `💰 ${fmtSom(fresh.total)} сом (оплачен)`,
     `👤 ${who}`,
+    buyer.username ? `💬 Личка: https://t.me/${escHtml(buyer.username)}` : "",
     data,
   ].filter(Boolean).join("\n");
   const kb = ikb([
     [btn("✅ Выполнено", `mdone:${fresh.internalId}`)],
-    [btn("❌ Отказать и вернуть деньги", `mfail:${fresh.internalId}`)],
+    [btn(isQr ? "❌ Отказать (оплаты нет / не выдать)" : "❌ Отказать и вернуть деньги", `mfail:${fresh.internalId}`)],
   ]);
   const ids = String(env.ADMIN_ID || "").split(/[,\s;]+/).map((x) => x.replace(/["']/g, "").trim()).filter(Boolean);
   for (const id of ids) {
@@ -3227,6 +3306,8 @@ async function handleManualDecision(env, db, cq, kind, internalId) {
     o.closedManually = true;
     if (o.items) o.items.forEach((l) => { l.status = "completed"; });
     await saveOrder(db, o);
+    // Оплата по QR подтверждена админом только сейчас: учитываем покупку, промокод и реферальный бонус.
+    if (o.paymentMethod === "qr") await finalizeOrderPaid(db, o);
     await sendCompletedReceipt(env, o.userId, blang, o);
     await editMessage(env, chatId, messageId, `${escHtml(base)}\n\n✅ <b>Выдан</b>`, ikb([]));
     return answerCallback(env, cq.id, "Готово: клиенту отправлено уведомление");
@@ -3234,6 +3315,20 @@ async function handleManualDecision(env, db, cq, kind, internalId) {
   o.status = "failed";
   if (o.items) o.items.forEach((l) => { l.status = "failed"; });
   await saveOrder(db, o);
+  if (o.paymentMethod === "qr") {
+    // Деньги пришли (или нет) мимо кошелька бота — на баланс ничего не зачисляем, возврат админ делает сам.
+    const adminUser = String(env.ADMIN_USERNAME || "nurt1lek_ff").replace(/^@/, "");
+    await sendMessage(
+      env,
+      o.userId,
+      blang === "kg"
+        ? `❌ №${o.orderNumber} буюртма аткарылган жок. Төлөм же кайтаруу боюнча администраторго жазыңыз.`
+        : `❌ Заказ №${o.orderNumber} не выполнен. По оплате или возврату напишите администратору.`,
+      ikb([[{ text: "🆘 Администратор", url: `https://t.me/${adminUser}` }], [btn(t(blang, "btn_home"), "menu:home")]])
+    );
+    await editMessage(env, chatId, messageId, `${escHtml(base)}\n\n❌ <b>Отказано. На баланс ничего не зачислено — если клиент платил по QR, верните деньги вручную (или пополните его баланс в админке «Балансы»).</b>`, ikb([]));
+    return answerCallback(env, cq.id, "Отказано, клиент уведомлён");
+  }
   if (await idempotentOnce(db, "refund", o.internalId)) await walletRelease(db, o.userId, o.total, `manual_failed:${o.orderNumber}`);
   await restoreGiftPromo(db, o);
   await sendMessage(env, o.userId, t(blang, "failed"), backHomeKeyboard(blang));
@@ -3906,6 +4001,17 @@ async function handleMessage(env, db, msg) {
   const userId = msg.from.id;
   const text = (msg.text || "").trim();
 
+  // Admin: фото с подписью /setqr (QR для оплаты ручных заказов) или /setnickpic (подсказка, где взять ник Roblox)
+  if (msg.photo && msg.photo.length && isAdmin(env, userId)) {
+    const capMatch = String(msg.caption || "").trim().match(/^\/(setqr|setnickpic)(?:@\w+)?/i);
+    if (capMatch) {
+      const isQrCmd = capMatch[1].toLowerCase() === "setqr";
+      await db.put(isQrCmd ? "config:img_qr" : "config:img_nick", msg.photo[msg.photo.length - 1].file_id);
+      await sendMessage(env, chatId, isQrCmd ? "✅ QR для оплаты сохранён. Он показывается во всех ручных заказах." : "✅ Фото-подсказка для ника Roblox сохранена.");
+      return;
+    }
+  }
+
   // Admin: /setsku ITEM_ID DONIX_SKU  (manual SKU override; "/setsku ITEM_ID -" removes it)
   if (text.startsWith("/setsku") && isAdmin(env, userId)) {
     const [, itemId, ...skuParts] = text.split(/\s+/);
@@ -4199,6 +4305,52 @@ async function handleMessage(env, db, msg) {
   // admin text-input flows take priority
   if (String(userId) === String(env.ADMIN_ID) && state.step && state.step.startsWith("admin_")) {
     return handleAdminTextInput(env, db, msg, state, lang);
+  }
+
+  // Ручной заказ: клиент оплатил по QR и присылает чек (фото или файл) — только тогда заказ уходит оператору.
+  if (state.step === "await_receipt") {
+    const kgl = lang === "kg";
+    if (!((msg.photo && msg.photo.length) || msg.document)) {
+      await sendMessage(env, chatId, kgl ? "📎 Төлөм чегин жөнөтүңүз — сүрөт же файл." : "📎 Отправьте чек об оплате — фото или файлом.");
+      return;
+    }
+    const draftId = state.data && state.data.draftId;
+    const draft = draftId ? await getJSON(db, `mandraft:${draftId}`) : null;
+    if (!draft || String(draft.userId) !== String(userId)) {
+      await clearState(db, userId);
+      await sendMessage(env, chatId, kgl ? "Буйрутма эскирген. Кайра тандаңыз." : "Заказ устарел. Выберите товар заново.", mainMenuKeyboard(lang));
+      return;
+    }
+    await db.delete(`mandraft:${draftId}`);
+    const d = draft.data;
+    const mOrder = await createOrder(db, {
+      userId,
+      category: d.catKey,
+      itemId: d.itemId,
+      itemName: d.itemName,
+      price: d.price,
+      discount: 0,
+      total: d.price,
+      uidData: draft.uidData || {},
+      promoCode: null,
+      items: d.items,
+    });
+    mOrder.status = "paid";
+    mOrder.paymentMethod = "qr";
+    await saveOrder(db, mOrder);
+    await clearState(db, userId);
+    await clearCart(db, userId);
+    await processManualOrder(env, db, mOrder, lang, chatId);
+    // Чек копируется админу сразу под сообщением о заказе.
+    const adminIds = String(env.ADMIN_ID || "").split(/[,\s;]+/).map((x) => x.replace(/["']/g, "").trim()).filter(Boolean);
+    for (const aid of adminIds) {
+      try {
+        await tgCall(env, "copyMessage", { chat_id: aid, from_chat_id: chatId, message_id: msg.message_id, caption: `🧾 Чек к заказу №${mOrder.orderNumber}` });
+      } catch (e) {
+        console.log("receipt copy error", String(e));
+      }
+    }
+    return;
   }
 
   if (state.step === "await_uid" || state.step === "await_generic_uid") {
@@ -4606,6 +4758,7 @@ const CATALOG_LABELS = {
   m_grand: "🛠 GRAND Mobile",
   m_matryoshka: "🛠 Матрёшка RP",
   m_oxide: "🛠 Oxide (вручную)",
+  m_roblox: "🛠 Roblox (вручную)",
   m_tiktok: "🛠 TikTok",
   m_apple: "🛠 Apple",
   m_mc_license: "🛠 Minecraft — Лицензия",
@@ -5437,7 +5590,7 @@ async function handleAdminCallback(env, db, cq, a, b, c, lang) {
     await editMessage(env, chatId, messageId, view.text, view.keyboard);
   } else if (a === "broadcast") {
     await setState(db, userId, { step: "admin_broadcast", data: {} });
-    await editMessage(env, chatId, messageId, "Отправьте текст рассылки:", ikb([[btn("⬅️", "admin:home")]]));
+    await editMessage(env, chatId, messageId, "Отправьте сообщение для рассылки: текст или фото (можно с подписью):", ikb([[btn("⬅️", "admin:home")]]));
   } else if (a === "orders") {
     const page = Math.max(0, parseInt(b, 10) || 0);
     const filter = ADMIN_ORDER_FILTERS[c] ? c : "all";
@@ -5959,19 +6112,30 @@ async function handleAdminTextInput(env, db, msg, state, lang) {
   }
 
   if (state.step === "admin_broadcast") {
-    await clearState(db, userId);
-    await sendMessage(env, chatId, "📢 Рассылка отправляется... (список пользователей — через KV list user:*)");
-    // NOTE: iterating all users requires db.list({prefix:'user:'}) — see /donix-webhook section for list usage pattern.
-    const list = await db.list({ prefix: "user:" });
-    let sent = 0;
-    for (const k of list.keys) {
-      const u = await getJSON(db, k.name);
-      if (u && u.id) {
-        await sendMessage(env, u.id, text);
-        sent++;
-      }
+    if (!text && !(msg.photo && msg.photo.length) && !msg.document && !msg.video) {
+      await sendMessage(env, chatId, "Отправьте текст или фото (можно с подписью).");
+      return;
     }
-    await sendMessage(env, chatId, `✅ Рассылка завершена. Отправлено: ${sent}`);
+    await clearState(db, userId);
+    await sendMessage(env, chatId, "📢 Рассылка отправляется...");
+    // copyMessage копирует сообщение как есть: текст, фото или видео вместе с подписью и форматированием.
+    let sent = 0;
+    let failed = 0;
+    let cursor;
+    do {
+      const list = await db.list({ prefix: "user:", cursor });
+      for (const k of list.keys) {
+        if (k.name.startsWith("user:g_")) continue; // гости сайта без Telegram
+        const u = await getJSON(db, k.name);
+        if (u && u.id) {
+          const r = await tgCall(env, "copyMessage", { chat_id: u.id, from_chat_id: chatId, message_id: msg.message_id });
+          if (r && r.ok) sent++;
+          else failed++;
+        }
+      }
+      cursor = list.list_complete ? undefined : list.cursor;
+    } while (cursor);
+    await sendMessage(env, chatId, `✅ Рассылка завершена. Отправлено: ${sent}${failed ? `, не доставлено: ${failed}` : ""}`);
     return;
   }
 }
