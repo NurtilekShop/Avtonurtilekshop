@@ -651,18 +651,6 @@ const CATALOG = {
       { id: "dc_nitro12", name: "Discord Nitro — 12 месяцев", price: 9350, provider: "mvp", providerProductId: "discord.global.discord_nitro_12_mesyatsev", fixed: true },
     ],
   },
-  // Minecraft — лицензионный ключ: код выдаётся автоматически (как Discord, через MVP), ID/почта не нужны.
-  // ВАЖНО: providerProductId пустой — задайте без деплоя: /mvpproducts (найти товар) и /setmvp mck_java PRODUCT_ID, /setmvp mck_deluxe PRODUCT_ID
-  mc_key: {
-    name: "Minecraft — Лицензия (ключ)",
-    inputType: "discord_id",
-    noInput: true,
-    giftcard: true,
-    items: [
-      { id: "mck_java", name: "Minecraft: Java & Bedrock Edition (PC)", price: 2087, provider: "mvp", providerProductId: null, fixed: true },
-      { id: "mck_deluxe", name: "Minecraft: Java & Bedrock Deluxe Collection (PC)", price: 2568, provider: "mvp", providerProductId: null, fixed: true },
-    ],
-  },
   // Steam: сумма в долларах вводится кнопкой или текстом; price = курс сом за $1 (меняется в «Каталог и цены»).
   steam: {
     name: "Steam",
@@ -756,7 +744,7 @@ const MANUAL_CATS = {
   m_mc_license: {
     manual: true, name: "Minecraft — Лицензия", inputType: "manual", uidLabel: "Аккаунт",
     prompt: "⛏ Minecraft (лицензия ПК)\n\nНапишите <b>email Microsoft-аккаунта</b>, на который оформить лицензию.",
-    items: mkManual("mcl", [["java", "🎮 Java & Bedrock Edition (PC)", 2087]]),
+    items: mkManual("mcl", [["java", "Minecraft: Java & Bedrock Edition (PC)", 2087], ["deluxe", "Minecraft: Java & Bedrock Deluxe Collection (PC)", 2568]]),
   },
   m_mc_coins: {
     manual: true, name: "Minecraft — Minecoins", inputType: "manual", uidLabel: "Аккаунт",
@@ -2201,12 +2189,6 @@ async function discordShopView(db, lang) {
 function steamAmountText(a) {
   return String(Math.round(Number(a) * 100) / 100);
 }
-async function mcKeyShopView(db, lang) {
-  const items = await getResolvedItems(db, "mc_key");
-  const rows = items.map((i) => [btn(`${i.name} · ${fmtSom(i.price)} ${t(lang, "kg_som")}`, `mckbuy:${i.id}`)]);
-  rows.push([btn(t(lang, "btn_back"), "menu:mc")]);
-  return { text: "⛏ Minecraft — лицензионный ключ для ПК\n\nВыберите товар. Код придёт сразу после оплаты:", keyboard: ikb(rows) };
-}
 async function steamRate(db) {
   const it = await findItem(db, "steam", "steam_usd");
   return it ? it.price : 98;
@@ -2554,9 +2536,15 @@ async function handleCallbackQuery(env, db, cq) {
         ]));
       } else if (a === "mc") {
         await editMessage(env, chatId, messageId, "⛏ <b>Minecraft</b>\n\nВыберите, что купить 👇", ikb([
-          [btn("🎮 Лицензия ПК", "cat:mc_key"), btn("🟡 Minecoins", "cat:m_mc_coins")],
+          [btn("🎮 Лицензия ПК", "menu:mclic"), btn("🟡 Minecoins", "cat:m_mc_coins")],
           [btn("⬅️ Назад", "menu:manual")],
         ]));
+      } else if (a === "mclic") {
+        const admin = String(env.ADMIN_USERNAME || "nurt1lek_ff").replace(/^@/, "");
+        const lic = await getResolvedItems(db, "m_mc_license");
+        const rows = lic.map((i) => [{ text: `${i.name} · ${fmtSom(i.price)} сом`, url: `https://t.me/${admin}?text=${encodeURIComponent("Здравствуйте! Хочу купить " + i.name + " — " + fmtSom(i.price) + " сом")}` }]);
+        rows.push([btn("⬅️ Назад", "menu:mc")]);
+        await editMessage(env, chatId, messageId, "⛏ <b>Minecraft — лицензия для ПК</b>\n\nВыберите товар — откроется чат с продавцом, оплата и выдача лицензии у него 👇", ikb(rows));
       } else if (a === "pubg") {
         await editMessage(env, chatId, messageId, t(lang, "choose_category"), pubgMenuKeyboard(lang));
       } else if (a === "tg") {
@@ -2651,39 +2639,6 @@ async function handleCallbackQuery(env, db, cq) {
       });
       await sendOrderSummary(env, db, lang, chatId, userId, order, prompt);
       return;
-    }
-
-    if (ns === "mckbuy") {
-      const item = await findItem(db, "mc_key", a);
-      if (!item) {
-        await answerCallback(env, cq.id, t(lang, "invalid_input"), true);
-        return;
-      }
-      await answerCallback(env, cq.id);
-      await deleteMessage(env, chatId, messageId);
-      const stateData = { catKey: "mc_key", itemId: item.id, itemName: item.name, price: item.price };
-      const prompt = await buildOrderConfirmPrompt(env, db, lang, userId, stateData, {});
-      prompt.text = prompt.text.replace(/^\s+/, "");
-      const order = await createOrder(db, {
-        userId,
-        category: "mc_key",
-        itemId: item.id,
-        itemName: item.name,
-        price: item.price,
-        discount: prompt.discount,
-        total: prompt.total,
-        uidData: {},
-        promoCode: prompt.promoCode,
-      });
-      await sendOrderSummary(env, db, lang, chatId, userId, order, prompt);
-      return;
-    }
-
-    if (ns === "cat" && a === "mc_key") {
-      await clearState(db, userId);
-      const view = await mcKeyShopView(db, lang);
-      await editMessage(env, chatId, messageId, view.text, view.keyboard);
-      return answerCallback(env, cq.id);
     }
 
     if (ns === "cat" && a === "discord") {
@@ -4779,7 +4734,6 @@ const CATALOG_LABELS = {
   rivals: "Marvel Rivals",
   oxide: "Oxide Survival Island",
   discord: "Discord",
-  mc_key: "Minecraft — Лицензия (ключ)",
   steam: "Steam (курс за $1)",
   mvp_test: "MVP тест (2-й поставщик)",
   m_brawl_pass: "🛠 Brawl Stars — Пропуски",
@@ -6530,9 +6484,8 @@ async function sendGiftCodeReceipt(env, userId, lang, order) {
     rbxT(lang, "🔑 Ваш код:", "🔑 Сиздин код:"),
     `<code>${escHtml(code)}</code>`,
     rbxT(lang, "<i>Нажмите на код, чтобы скопировать.</i>", "<i>Кодду басыңыз — көчүрүлөт.</i>"),
-    ...(order.category === "discord"
-      ? ["", rbxT(lang, `Активация: <a href="${url}">discord.com/gifts</a> (если код — ссылка, просто откройте её).`, `Активдештирүү: <a href="${url}">discord.com/gifts</a> (код шилтеме болсо — ачыңыз).`)]
-      : []),
+    "",
+    rbxT(lang, `Активация: <a href="${url}">discord.com/gifts</a> (если код — ссылка, просто откройте её).`, `Активдештирүү: <a href="${url}">discord.com/gifts</a> (код шилтеме болсо — ачыңыз).`),
   ].join("\n");
   const copyRow = [{ text: rbxT(lang, "📋 Скопировать код", "📋 Кодду көчүрүү"), copy_text: { text: String(code).slice(0, 256) } }];
   const restRows = [[btn(t(lang, "btn_home"), "menu:home")]];
