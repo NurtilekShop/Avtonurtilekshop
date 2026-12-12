@@ -5,6 +5,7 @@
  *   FINIK_API_KEY, FINIK_PRIVATE_KEY, FINIK_PUBLIC_KEY, FINIK_ACCOUNT_ID,
  *   FINIK_ENV ("beta" or "prod"), APP_BASE_URL,
  *   REVIEWS_CHAT_ID (чат/канал, куда бот публикует выполненные покупки),
+ *   EPINBY_API_KEY (ключ Epinby), EPINBY_WEBHOOK_SECRET (необязательно: иначе берётся из getMe),
  *   SECOND_API_KEY (ключ MVP Resellers, rk_live_…), SECOND_WEBHOOK_SECRET (секрет подписи вебхуков MVP)
  */
 
@@ -651,6 +652,18 @@ const CATALOG = {
       { id: "dc_nitro12", name: "Discord Nitro — 12 месяцев", price: 9350, provider: "mvp", providerProductId: "discord.global.discord_nitro_12_mesyatsev", fixed: true },
     ],
   },
+  // Minecraft — лицензионный ключ: код выдаётся автоматически (как Discord, через MVP), ID/почта не нужны.
+  // ВАЖНО: providerProductId пустой — задайте без деплоя: /mvpproducts (найти товар) и /setmvp mck_java PRODUCT_ID, /setmvp mck_deluxe PRODUCT_ID
+  mc_key: {
+    name: "Minecraft — Лицензия (ключ)",
+    inputType: "discord_id",
+    noInput: true,
+    giftcard: true,
+    items: [
+      { id: "mck_java", name: "Minecraft: Java & Bedrock Edition (PC)", price: 2087, provider: "mvp", providerProductId: null, fixed: true },
+      { id: "mck_deluxe", name: "Minecraft: Java & Bedrock Deluxe Collection (PC)", price: 2568, provider: "mvp", providerProductId: null, fixed: true },
+    ],
+  },
   // Steam: сумма в долларах вводится кнопкой или текстом; price = курс сом за $1 (меняется в «Каталог и цены»).
   steam: {
     name: "Steam",
@@ -744,7 +757,7 @@ const MANUAL_CATS = {
   m_mc_license: {
     manual: true, name: "Minecraft — Лицензия", inputType: "manual", uidLabel: "Аккаунт",
     prompt: "⛏ Minecraft (лицензия ПК)\n\nНапишите <b>email Microsoft-аккаунта</b>, на который оформить лицензию.",
-    items: mkManual("mcl", [["java", "Minecraft: Java & Bedrock Edition (PC)", 2087], ["deluxe", "Minecraft: Java & Bedrock Deluxe Collection (PC)", 2568]]),
+    items: mkManual("mcl", [["java", "🎮 Java & Bedrock Edition (PC)", 2087]]),
   },
   m_mc_coins: {
     manual: true, name: "Minecraft — Minecoins", inputType: "manual", uidLabel: "Аккаунт",
@@ -767,10 +780,39 @@ const MANUAL_CATS = {
 Object.assign(CATALOG, MANUAL_CATS);
 
 
-// У каждого товара есть provider ("donix" по умолчанию или "mvp") и providerProductId (для "mvp").
+/* Free Fire CIS у Epinby: product_id в категории 20 и название (для сверки с каталогом).
+   Названия 110, 341… — количество алмазов; в заказ уходит именно product_id. */
+const EPINBY_FF = {
+  ff_110: [682, "110"],
+  ff_341: [683, "341"],
+  ff_572: [684, "572"],
+  ff_1166: [690, "1166"],
+  ff_2398: [677, "2398"],
+  ff_6160: [685, "6160"],
+  ff_month: [692, "Monthly Membership"],
+  ff_week: [694, "Weekly Membership"],
+  ff_lite_week: [695, "Weekly Lite"],
+  ff_lvl6: [689, "Level Up Package - Level 6"],
+  ff_lvl10: [680, "Level Up Package - Level 10"],
+  ff_lvl15: [686, "Level Up Package - Level 15"],
+  ff_lvl20: [681, "Level Up Package - Level 20"],
+  ff_lvl25: [687, "Level Up Package - Level 25"],
+  ff_lvl30: [688, "Level Up Package - Level 30"],
+};
+for (const it of CATALOG.freefire.items) {
+  const e = EPINBY_FF[it.id];
+  if (e) {
+    it.epinbyProductId = e[0];
+    it.epinbyName = e[1];
+  }
+}
+
+// У каждого товара есть поставщик по умолчанию ("donix", "mvp" или "manual") и providerProductId (для "mvp").
+// Фактического поставщика админ может переключать в боте (см. itemProvider и «🔀 Поставщики»).
 for (const cat of Object.values(CATALOG)) {
   for (const it of cat.items) {
-    it.provider = it.provider === "mvp" ? "mvp" : "donix";
+    it.provider = it.provider === "mvp" ? "mvp" : it.provider === "manual" ? "manual" : "donix";
+    it.baseProvider = it.provider;
     if (it.providerProductId === undefined) it.providerProductId = null;
   }
 }
@@ -1255,7 +1297,7 @@ async function syncPricesFromDonix(env, markupPercent) {
       continue;
     }
     for (const item of cat.items) {
-      if (item.fixed || itemProvider(item) === "mvp") continue; // price set manually in CATALOG / у MVP свои цены
+      if (item.fixed || itemProvider(item) !== "donix") continue; // price set manually in CATALOG / у MVP свои цены
       const sku = await resolveDonixSku(env, catKey, item.id, item.name);
       const base = sku && bySku.has(sku) ? Number(bySku.get(sku).price) : NaN;
       if (!Number.isFinite(base) || base <= 0) {
@@ -2189,6 +2231,12 @@ async function discordShopView(db, lang) {
 function steamAmountText(a) {
   return String(Math.round(Number(a) * 100) / 100);
 }
+async function mcKeyShopView(db, lang) {
+  const items = await getResolvedItems(db, "mc_key");
+  const rows = items.map((i) => [btn(`${i.name} · ${fmtSom(i.price)} ${t(lang, "kg_som")}`, `mckbuy:${i.id}`)]);
+  rows.push([btn(t(lang, "btn_back"), "menu:mc")]);
+  return { text: "⛏ Minecraft — лицензионный ключ для ПК\n\nВыберите товар. Код придёт сразу после оплаты:", keyboard: ikb(rows) };
+}
 async function steamRate(db) {
   const it = await findItem(db, "steam", "steam_usd");
   return it ? it.price : 98;
@@ -2536,15 +2584,9 @@ async function handleCallbackQuery(env, db, cq) {
         ]));
       } else if (a === "mc") {
         await editMessage(env, chatId, messageId, "⛏ <b>Minecraft</b>\n\nВыберите, что купить 👇", ikb([
-          [btn("🎮 Лицензия ПК", "menu:mclic"), btn("🟡 Minecoins", "cat:m_mc_coins")],
+          [btn("🎮 Лицензия ПК", "cat:mc_key"), btn("🟡 Minecoins", "cat:m_mc_coins")],
           [btn("⬅️ Назад", "menu:manual")],
         ]));
-      } else if (a === "mclic") {
-        const admin = String(env.ADMIN_USERNAME || "nurt1lek_ff").replace(/^@/, "");
-        const lic = await getResolvedItems(db, "m_mc_license");
-        const rows = lic.map((i) => [{ text: `${i.name} · ${fmtSom(i.price)} сом`, url: `https://t.me/${admin}?text=${encodeURIComponent("Здравствуйте! Хочу купить " + i.name + " — " + fmtSom(i.price) + " сом")}` }]);
-        rows.push([btn("⬅️ Назад", "menu:mc")]);
-        await editMessage(env, chatId, messageId, "⛏ <b>Minecraft — лицензия для ПК</b>\n\nВыберите товар — откроется чат с продавцом, оплата и выдача лицензии у него 👇", ikb(rows));
       } else if (a === "pubg") {
         await editMessage(env, chatId, messageId, t(lang, "choose_category"), pubgMenuKeyboard(lang));
       } else if (a === "tg") {
@@ -2639,6 +2681,39 @@ async function handleCallbackQuery(env, db, cq) {
       });
       await sendOrderSummary(env, db, lang, chatId, userId, order, prompt);
       return;
+    }
+
+    if (ns === "mckbuy") {
+      const item = await findItem(db, "mc_key", a);
+      if (!item) {
+        await answerCallback(env, cq.id, t(lang, "invalid_input"), true);
+        return;
+      }
+      await answerCallback(env, cq.id);
+      await deleteMessage(env, chatId, messageId);
+      const stateData = { catKey: "mc_key", itemId: item.id, itemName: item.name, price: item.price };
+      const prompt = await buildOrderConfirmPrompt(env, db, lang, userId, stateData, {});
+      prompt.text = prompt.text.replace(/^\s+/, "");
+      const order = await createOrder(db, {
+        userId,
+        category: "mc_key",
+        itemId: item.id,
+        itemName: item.name,
+        price: item.price,
+        discount: prompt.discount,
+        total: prompt.total,
+        uidData: {},
+        promoCode: prompt.promoCode,
+      });
+      await sendOrderSummary(env, db, lang, chatId, userId, order, prompt);
+      return;
+    }
+
+    if (ns === "cat" && a === "mc_key") {
+      await clearState(db, userId);
+      const view = await mcKeyShopView(db, lang);
+      await editMessage(env, chatId, messageId, view.text, view.keyboard);
+      return answerCallback(env, cq.id);
     }
 
     if (ns === "cat" && a === "discord") {
@@ -2767,8 +2842,10 @@ async function handleCallbackQuery(env, db, cq) {
       }
       // Товары второго поставщика (MVP) покупаются отдельным заказом, по 1 шт., без других товаров в корзине.
       const inCart = Object.keys(cart.items).filter((k) => cart.items[k] > 0);
-      const mvpInCart = inCart.some((k) => itemProvider(findItemBase(catKey, k)) === "mvp");
-      if (itemProvider(item) === "mvp") {
+      // MVP и Epinby выдают по 1 шт. отдельным заказом.
+      const sepProv = (p) => p === "mvp" || p === "epinby";
+      const mvpInCart = inCart.some((k) => sepProv(itemProvider(findItemBase(catKey, k))));
+      if (sepProv(itemProvider(item))) {
         if (cur >= 1 || inCart.some((k) => k !== itemId)) {
           await answerCallback(env, cq.id, "🎫 Этот товар покупается отдельным заказом, 1 шт. Нажмите «Сброс», если хотите выбрать другой.", true);
           return;
@@ -3239,6 +3316,10 @@ async function processDonixOrder(env, db, order, lang, chatId, isRetry = false) 
   if (orderProvider(order) === "mvp") {
     return processMvpOrder(env, db, order, lang, chatId, isRetry);
   }
+  // Epinby: Free Fire CIS у третьего поставщика.
+  if (orderProvider(order) === "epinby") {
+    return processEpinbyOrder(env, db, order, lang, chatId, isRetry);
+  }
   try {
     await processDonixOrderInner(env, db, order, lang, chatId, isRetry);
   } catch (e) {
@@ -3356,6 +3437,7 @@ async function retryPaidOrder(env, db, order) {
   const buyer = await getUser(db, order.userId);
   await db.delete(kvKeyIdemp("donixcreate", order.internalId));
   await db.delete(kvKeyIdemp("mvpcreate", order.internalId));
+  await db.delete(kvKeyIdemp("epinbycreate", order.internalId));
   await db.delete(kvKeyIdemp("manualnotify", order.internalId));
   await processDonixOrder(env, db, order, buyer.lang || "ru", order.userId, true);
   return true;
@@ -3510,6 +3592,11 @@ async function reconcileOneOrder(env, db, order) {
     if (order.status !== "processing") return 0;
     const mr = await mvpReconcileOrder(env, db, order);
     return mr && mr.updated ? 1 : 0;
+  }
+  if (orderProvider(order) === "epinby") {
+    if (order.status !== "processing") return 0;
+    const er = await epinbyReconcileOrder(env, db, order);
+    return er && er.updated ? 1 : 0;
   }
   const ids = [];
   if (order.items && order.items.length > 0) {
@@ -4054,6 +4141,54 @@ async function handleMessage(env, db, msg) {
     return;
   }
 
+  // Admin: /setepinby ITEM_ID PRODUCT_ID  (правка product_id Epinby без деплоя; "-" сбрасывает)
+  if (text.startsWith("/setepinby") && isAdmin(env, userId)) {
+    const [, itemId, productId] = text.split(/\s+/);
+    const item = Object.values(CATALOG).flatMap((c) => c.items).find((i) => i.id === itemId);
+    if (!itemId || !productId || !item) {
+      await sendMessage(env, chatId, "Формат: /setepinby ID_ТОВАРА PRODUCT_ID\nНапример: /setepinby ff_110 682\nСписок: /epinbyproducts");
+      return;
+    }
+    if (productId === "-") {
+      await db.delete(`epov:${itemId}`);
+      await sendMessage(env, chatId, `product_id Epinby для ${itemId} сброшен (из каталога: ${item.epinbyProductId || "не задан"}).`);
+    } else if (/^\d+$/.test(productId)) {
+      await db.put(`epov:${itemId}`, productId);
+      await sendMessage(env, chatId, `✅ ${itemId} → Epinby ${productId}`);
+    } else {
+      await sendMessage(env, chatId, "product_id должен быть числом.");
+    }
+    return;
+  }
+
+  // Admin: /epinbyrate [КУРС]  (сом за $1 для защиты от убыточных заказов Epinby)
+  if (/^\/epinbyrate/i.test(text) && isAdmin(env, userId)) {
+    const arg = text.split(/\s+/)[1];
+    if (arg !== undefined) {
+      const v = Number(arg.replace(",", "."));
+      if (!Number.isFinite(v) || v <= 0 || v > 1000) {
+        await sendMessage(env, chatId, "Формат: /epinbyrate 90");
+        return;
+      }
+      await db.put(kvKeyConfig("epinby_rate"), String(v));
+    }
+    await sendMessage(env, chatId, `Курс защиты Epinby: ${await getEpinbyRate(db)} сом за $1.\nЗаказ не уйдёт, если цена Epinby × курс выше цены для клиента (клиенту вернутся деньги).`);
+    return;
+  }
+
+  // Admin: /epinbyproducts  (каталог Free Fire CIS у Epinby: id, название, цена $)
+  if (/^\/epinbyproducts/i.test(text) && isAdmin(env, userId)) {
+    const cat = await getEpinbyCatalog(env, true);
+    if (!cat) {
+      await sendMessage(env, chatId, "⚠️ Epinby: каталог недоступен (проверьте EPINBY_API_KEY).");
+      return;
+    }
+    const lines = [`🟢 Epinby, категория ${EPINBY_CATEGORY_ID}: ${cat.size} шт. (id — название — $)`];
+    for (const p of cat.values()) lines.push(`${p.id} — ${p.name} — ${p.price}`);
+    await sendMessage(env, chatId, escHtml(lines.join("\n")).slice(0, 3900));
+    return;
+  }
+
   // Admin: /mvpproducts [game_id]  (без аргумента — игры и число товаров; с game_id — товары и цены MVP)
   if (/^\/mvpproducts/i.test(text) && isAdmin(env, userId)) {
     const arg = (text.split(/\s+/)[1] || "").toLowerCase();
@@ -4322,7 +4457,21 @@ async function handleMessage(env, db, msg) {
       const validatingMsg = await sendMessage(env, chatId, t(lang, "validating"));
       const dropValidating = () => deleteMessage(env, chatId, validatingMsg && validatingMsg.result && validatingMsg.result.message_id);
       const vItem = findItemBase(state.data.catKey, validationItemRef(state.data)[0]);
-      if (itemProvider(vItem) === "mvp") {
+      if (itemProvider(vItem) === "epinby") {
+        // Товар Epinby (Free Fire CIS): проверяем ID через Epinby и показываем ник.
+        const ev = await epinbyValidateForItem(env, db, vItem, uid);
+        await dropValidating();
+        if (ev.state === "down") {
+          await sendMessage(env, chatId, t(lang, "service_unavailable"), backHomeKeyboard(lang));
+          await clearState(db, userId);
+          return;
+        }
+        if (ev.state === "invalid") {
+          await sendMessage(env, chatId, t(lang, "invalid_game_id"), ikb([[btn(t(lang, "btn_home"), "menu:home")]]));
+          return;
+        }
+        uidData = ev.nick ? { UID: uid, "Ник": ev.nick } : { UID: uid };
+      } else if (itemProvider(vItem) === "mvp") {
         // Товар второго поставщика: проверяем ID через MVP и показываем ник.
         const mv = await mvpValidateForItem(env, db, vItem, uid);
         await dropValidating();
@@ -4709,7 +4858,8 @@ function adminMainKeyboard() {
     [btn("🎮 Каталог и цены", "admin:catalog"), btn("🎟 Промокоды", "admin:promos")],
     [btn("🤝 Рефералка", "admin:referral")],
     [btn("📢 Рассылка", "admin:broadcast"), btn("💳 Баланс Donix", "admin:donixbalance")],
-    [btn("🟣 Баланс MVP", "admin:mvpbalance")],
+    [btn("🟣 Баланс MVP", "admin:mvpbalance"), btn("🟢 Баланс Epinby", "admin:epbalance")],
+    [btn(`🔀 Поставщики · Free Fire: ${provSummary(CATALOG.freefire.items.filter(isSwitchable))}`, "admin:prov")],
     [btn("🔲 Roblox (коды)", "admin:rbx"), btn("🔗 SKU Donix", "admin:skus")],
     [btn("🛠 Настройки", "admin:settings"), btn("📋 Логи", "admin:logs")],
     [btn("🏠 Главное меню", "menu:home")],
@@ -4734,6 +4884,7 @@ const CATALOG_LABELS = {
   rivals: "Marvel Rivals",
   oxide: "Oxide Survival Island",
   discord: "Discord",
+  mc_key: "Minecraft — Лицензия (ключ)",
   steam: "Steam (курс за $1)",
   mvp_test: "MVP тест (2-й поставщик)",
   m_brawl_pass: "🛠 Brawl Stars — Пропуски",
@@ -5028,7 +5179,7 @@ async function adminSettingsView(env, db) {
   return { text, keyboard };
 }
 
-const LOG_TYPE_ICON = { error: "🔴", donix: "🟠", finik: "💳", webhook: "📨", mvp: "🟣" };
+const LOG_TYPE_ICON = { error: "🔴", donix: "🟠", finik: "💳", webhook: "📨", mvp: "🟣", epinby: "🟢" };
 
 async function adminLogsView(db) {
   const lines = ["📋 Логи"];
@@ -5130,6 +5281,10 @@ async function handleAdminCallback(env, db, cq, a, b, c, lang) {
         }
         for (const item of cat.items) {
           if (itemProvider(item) === "manual") continue;
+          if (itemProvider(item) === "epinby") {
+            rows.push(`🟢 ${item.id} (${item.name}) → Epinby: ${(await getEpinbyProductId(db, item)) || "НЕ ЗАДАН"}`);
+            continue;
+          }
           if (itemProvider(item) === "mvp") {
             rows.push(`🟣 ${item.id} (${item.name}) → MVP: ${(await getMvpProductId(db, item)) || "НЕ ЗАДАН"}`);
             continue;
@@ -5154,6 +5309,42 @@ async function handleAdminCallback(env, db, cq, a, b, c, lang) {
       for (let i = 0; i < list.length; i += 3500) await sendMessage(env, chatId, list.slice(i, i + 3500));
       await sendMessage(env, chatId, "Чтобы исправить ❌: /setsku ID_ТОВАРА SKU\nСбросить: /setsku ID_ТОВАРА -");
     }
+  } else if (a === "prov") {
+    const view = adminProvMainView();
+    await editMessage(env, chatId, messageId, view.text, view.keyboard);
+  } else if (a === "provcat") {
+    if (!CATALOG[b]) return answerCallback(env, cq.id, t(lang, "invalid_input"), true);
+    const view = await adminProvCatView(db, b);
+    await editMessage(env, chatId, messageId, view.text, view.keyboard);
+  } else if (a === "provitem") {
+    const view = adminProvItemView(b, c);
+    await editMessage(env, chatId, messageId, view.text, view.keyboard);
+  } else if (a === "provset") {
+    const it = findItemBase(findCatKeyByItemId(b), b);
+    if (!it) return answerCallback(env, cq.id, t(lang, "invalid_input"), true);
+    const r = await applyProviderChoice(db, [it], c === "reset" ? null : c);
+    const view = adminProvItemView(findCatKeyByItemId(b), b);
+    await editMessage(env, chatId, messageId, view.text, view.keyboard);
+    return answerCallback(env, cq.id, r.skipped ? "Этот поставщик не умеет выдавать товар" : "Готово", !!r.skipped);
+  } else if (a === "provcatset") {
+    if (!CATALOG[b]) return answerCallback(env, cq.id, t(lang, "invalid_input"), true);
+    const r = await applyProviderChoice(db, CATALOG[b].items.filter(isSwitchable), c === "reset" ? null : c);
+    const view = await adminProvCatView(db, b);
+    await editMessage(env, chatId, messageId, view.text, view.keyboard);
+    return answerCallback(env, cq.id, `Изменено: ${r.changed}${r.skipped ? `, пропущено: ${r.skipped}` : ""}`);
+  } else if (a === "provall") {
+    const r = await applyProviderChoice(db, allSwitchableItems(), b === "reset" ? null : b);
+    const view = adminProvMainView();
+    await editMessage(env, chatId, messageId, view.text, view.keyboard);
+    return answerCallback(env, cq.id, `Изменено: ${r.changed}${r.skipped ? `, пропущено (не умеют): ${r.skipped}` : ""}`);
+  } else if (a === "epbalance") {
+    const res = await epinbyBalance(env);
+    const text = !env.EPINBY_API_KEY
+      ? "🟢 Epinby не настроен (нет EPINBY_API_KEY)"
+      : res.ok && res.data && res.data.data
+        ? `🟢 Баланс Epinby: ${res.data.data.balance} ${res.data.data.currency || "USD"}`
+        : `🟢 Epinby: ${epinbyErrText(res)}`;
+    await editMessage(env, chatId, messageId, escHtml(text), ikb([[btn("⬅️", "admin:home")]]));
   } else if (a === "mvpbalance") {
     const res = await mvpBalance(env);
     const threshold = await getMvpLowBalanceThreshold(db);
@@ -6178,8 +6369,83 @@ const mvpSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ---- Выбор поставщика ---- */
 
+/* Переопределения поставщика, заданные админом в боте: { itemId: "donix"|"mvp"|"epinby" }.
+   Хранятся одним JSON в KV (config:provider_ov), в памяти кэшируются на 10 секунд. */
+let PROVIDER_OV = {};
+let PROVIDER_OV_AT = 0;
+const PROVIDER_LABELS = { donix: "Donix", mvp: "MVP", epinby: "Epinby" };
+const PROVIDER_ICONS = { donix: "🟠", mvp: "🟣", epinby: "🟢" };
+
+async function loadProviderOverrides(db) {
+  if (Date.now() - PROVIDER_OV_AT < 10000) return;
+  try {
+    const v = await getJSON(db, "config:provider_ov", {});
+    PROVIDER_OV = v && typeof v === "object" ? v : {};
+  } catch (e) {
+    console.log("loadProviderOverrides error", String(e));
+  }
+  PROVIDER_OV_AT = Date.now();
+}
+
+/* Какие поставщики вообще умеют выдать этот товар (есть нужные id/SKU). */
+function providerAvailable(item, prov) {
+  if (!item || item.baseProvider === "manual") return false;
+  if (prov === "epinby") return !!item.epinbyProductId;
+  if (prov === "mvp") return !!item.providerProductId;
+  if (prov === "donix") return !!item.sku || item.baseProvider === "donix";
+  return false;
+}
+function availableProviders(item) {
+  return ["donix", "mvp", "epinby"].filter((p) => providerAvailable(item, p));
+}
+function isSwitchable(item) {
+  return availableProviders(item).length >= 2;
+}
+
 function itemProvider(item) {
-  return item && item.provider === "mvp" ? "mvp" : item && item.provider === "manual" ? "manual" : "donix";
+  if (!item) return "donix";
+  const base = item.provider === "mvp" ? "mvp" : item.provider === "epinby" ? "epinby" : item.provider === "manual" ? "manual" : "donix";
+  if (base === "manual" || item.baseProvider === "manual") return "manual";
+  const ov = PROVIDER_OV[item.id];
+  if (ov && providerAvailable(item, ov)) return ov;
+  return base;
+}
+
+/* Применяет выбор поставщика к списку товаров. prov = null -> сбросить на поставщика по умолчанию. */
+async function applyProviderChoice(db, items, prov) {
+  const ov = { ...PROVIDER_OV };
+  let changed = 0;
+  let skipped = 0;
+  for (const it of items) {
+    if (it.baseProvider === "manual") continue;
+    if (prov === null) {
+      if (ov[it.id]) {
+        delete ov[it.id];
+        changed++;
+      }
+      continue;
+    }
+    if (!providerAvailable(it, prov)) {
+      skipped++;
+      continue;
+    }
+    const before = itemProvider(it);
+    if (prov === it.baseProvider) delete ov[it.id];
+    else ov[it.id] = prov;
+    if (before !== prov) changed++;
+  }
+  await db.put("config:provider_ov", JSON.stringify(ov));
+  PROVIDER_OV = ov;
+  PROVIDER_OV_AT = Date.now();
+  await logEvent(db, "settings", `Поставщик ${prov === null ? "сброшен" : "→ " + PROVIDER_LABELS[prov]}: товаров ${changed}, пропущено ${skipped}`);
+  return { changed, skipped };
+}
+
+function allSwitchableItems() {
+  return Object.values(CATALOG).flatMap((c) => c.items).filter(isSwitchable);
+}
+function findCatKeyByItemId(itemId) {
+  return Object.keys(CATALOG).find((k) => CATALOG[k].items.some((i) => i.id === itemId)) || null;
 }
 
 /* Поставщик заказа: берём из самого заказа (createOrder записывает его при создании).
@@ -6187,7 +6453,7 @@ function itemProvider(item) {
    "legacy": ни MVP, ни Donix их автоматически не выполняют — админ получает уведомление и решает вручную.
    Уже отправленные в Donix старые заказы остаются «donix» и спокойно доезжают через вебхук Donix. */
 function orderProvider(order) {
-  if (order && order.provider) return order.provider === "mvp" ? "mvp" : order.provider === "manual" ? "manual" : "donix";
+  if (order && order.provider) return order.provider === "mvp" ? "mvp" : order.provider === "epinby" ? "epinby" : order.provider === "manual" ? "manual" : "donix";
   if (order && String(order.category || "").startsWith("pubg_")) {
     const sentToDonix = order.donixOrderId || (order.items || []).some((l) => l && l.donixOrderId);
     return sentToDonix ? "donix" : "legacy";
@@ -6484,8 +6750,9 @@ async function sendGiftCodeReceipt(env, userId, lang, order) {
     rbxT(lang, "🔑 Ваш код:", "🔑 Сиздин код:"),
     `<code>${escHtml(code)}</code>`,
     rbxT(lang, "<i>Нажмите на код, чтобы скопировать.</i>", "<i>Кодду басыңыз — көчүрүлөт.</i>"),
-    "",
-    rbxT(lang, `Активация: <a href="${url}">discord.com/gifts</a> (если код — ссылка, просто откройте её).`, `Активдештирүү: <a href="${url}">discord.com/gifts</a> (код шилтеме болсо — ачыңыз).`),
+    ...(order.category === "discord"
+      ? ["", rbxT(lang, `Активация: <a href="${url}">discord.com/gifts</a> (если код — ссылка, просто откройте её).`, `Активдештирүү: <a href="${url}">discord.com/gifts</a> (код шилтеме болсо — ачыңыз).`)]
+      : []),
   ].join("\n");
   const copyRow = [{ text: rbxT(lang, "📋 Скопировать код", "📋 Кодду көчүрүү"), copy_text: { text: String(code).slice(0, 256) } }];
   const restRows = [[btn(t(lang, "btn_home"), "menu:home")]];
@@ -6674,6 +6941,441 @@ async function routeMvpWebhook(env, db, request, ctx) {
   return new Response("ok", { status: 200 });
 }
 
+/* ================= EPINBY — ТРЕТИЙ ПОСТАВЩИК (Free Fire CIS, категория 20) =================
+   Секреты (только env): EPINBY_API_KEY, EPINBY_WEBHOOK_SECRET (необязателен: иначе берётся из GET /getMe).
+   Ключ и секрет никогда не пишутся в логи и сообщения. */
+
+const EPINBY_BASE = "https://epinby.com/api/v1";
+const EPINBY_CATEGORY_ID = 20;
+const EPINBY_DEFAULT_RATE = 90; // сом за $1: защита от убыточного заказа (меняется командой /epinbyrate)
+const EPINBY_EVENT_TTL_SEC = 7 * 24 * 60 * 60;
+
+/* Возвращает { ok, status, data, error? }. Сеть/502/503/504/429 повторяются с паузой 1.5 с, 3 с, 4.5 с. */
+async function epinbyRequest(env, method, path, opts = {}) {
+  const { body = null, idempotencyKey = null, attempts = 1, timeoutMs = 20000 } = opts;
+  if (!env.EPINBY_API_KEY) return { ok: false, status: 0, data: null, error: "EPINBY_API_KEY не задан" };
+  const headers = { "X-API-KEY": env.EPINBY_API_KEY, Accept: "application/json" };
+  if (body) headers["Content-Type"] = "application/json";
+  if (idempotencyKey) headers["X-Idempotency-Key"] = idempotencyKey;
+  let last = { ok: false, status: 0, data: null, error: "no attempt" };
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const res = await fetch(`${EPINBY_BASE}${path}`, {
+        method,
+        headers,
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const data = await res.json().catch(() => null);
+      last = { ok: res.ok, status: res.status, data };
+      const retryable = res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504;
+      if (res.ok || !retryable || attempt === attempts) return last;
+    } catch (e) {
+      last = { ok: false, status: 0, data: null, error: String(e).slice(0, 150) };
+      if (attempt === attempts) return last;
+    }
+    await mvpSleep(attempt * 1500);
+  }
+  return last;
+}
+
+function epinbyErrCode(r) {
+  const e = r && r.data && r.data.error;
+  if (e && e.code) return String(e.code);
+  if (r && r.status) return `http_${r.status}`;
+  return "network_error";
+}
+function epinbyErrText(r) {
+  const e = r && r.data && r.data.error;
+  const parts = [epinbyErrCode(r)];
+  if (e && e.message) parts.push(String(e.message).slice(0, 150));
+  if (r && r.error) parts.push(String(r.error));
+  return parts.join(" · ");
+}
+
+async function notifyAdminEpinby(env, text, icon = "⚠️") {
+  if (env.DB) await logEvent(env.DB, "epinby", text);
+  if (!env.ADMIN_ID) return;
+  try {
+    await sendMessage(env, env.ADMIN_ID, `${icon} Epinby: ${escHtml(text)}`.slice(0, 3900));
+  } catch (e) {
+    console.log("notifyAdminEpinby error", String(e));
+  }
+}
+
+/* product_id в Epinby: сначала правка админа (/setepinby), затем из каталога. */
+async function getEpinbyProductId(db, item) {
+  const ov = await db.get(`epov:${item.id}`);
+  const v = (ov && String(ov).trim()) || item.epinbyProductId || null;
+  return v ? Number(v) : null;
+}
+
+async function getEpinbyRate(db) {
+  const v = Number(await db.get(kvKeyConfig("epinby_rate")));
+  return Number.isFinite(v) && v > 0 ? v : EPINBY_DEFAULT_RATE;
+}
+
+let epinbyCatalogCache = { at: 0, map: null };
+/* Каталог категории 20 (с пагинацией) в виде Map<id, товар>. Кэш 2 минуты; при сбое отдаёт старую копию. */
+async function getEpinbyCatalog(env, force = false) {
+  if (!force && epinbyCatalogCache.map && Date.now() - epinbyCatalogCache.at < 120000) return epinbyCatalogCache.map;
+  const all = [];
+  for (let page = 1; page <= 5; page++) {
+    const r = await epinbyRequest(env, "GET", `/products?category_id=${EPINBY_CATEGORY_ID}&per_page=100&page=${page}`, { attempts: 3 });
+    if (!r.ok || !r.data || !Array.isArray(r.data.data)) return epinbyCatalogCache.map;
+    all.push(...r.data.data);
+    const meta = r.data.meta;
+    if (!meta || page >= Number(meta.last_page || 1)) break;
+  }
+  const map = new Map(all.map((p) => [Number(p.id), p]));
+  epinbyCatalogCache = { at: Date.now(), map };
+  return map;
+}
+
+async function epinbyBalance(env) {
+  return epinbyRequest(env, "GET", "/getMe", { attempts: 3 });
+}
+
+/* Проверка игрока (деньги не списываются). Возвращает { state: "ok" | "invalid" | "down", nick }.
+   Валиден, если nickname_verified == true ИЛИ validation_optional == true. */
+async function epinbyValidateForItem(env, db, item, uid) {
+  const productId = await getEpinbyProductId(db, item);
+  if (!productId) {
+    await notifyAdminEpinby(env, `у товара ${item.id} не задан product_id. Используйте /setepinby ${item.id} PRODUCT_ID`);
+    return { state: "down", nick: null };
+  }
+  const playerId = String(uid).trim();
+  if (!/^\d+$/.test(playerId)) return { state: "invalid", nick: null };
+  const r = await epinbyRequest(env, "POST", "/validate-player", { body: { product_id: productId, player_id: playerId }, attempts: 3 });
+  if (r.ok && r.data && r.data.success !== false) {
+    const d = r.data.data || {};
+    if (d.nickname_verified === true || d.validation_optional === true) {
+      return { state: "ok", nick: d.player_name || d.nickname || null };
+    }
+    return { state: "invalid", nick: null };
+  }
+  const code = epinbyErrCode(r);
+  if (code === "VALIDATION_ERROR" || r.status === 404 || r.status === 422) return { state: "invalid", nick: null };
+  if (r.status === 401 || r.status === 403) await notifyAdminEpinby(env, `проверка ID: ${epinbyErrText(r)}`);
+  return { state: "down", nick: null };
+}
+
+function epinbyStatus(s) {
+  const v = String(s || "").toUpperCase();
+  if (v === "COMPLETED") return "completed";
+  if (v === "CANCELED" || v === "CANCELLED" || v === "FAILED") return "failed";
+  return null;
+}
+
+/* Безопасная обёртка: при исключении снимаем «уже отправлено», чтобы заказ можно было повторить
+   (/retryorder N или cron). Повтор идёт с тем же X-Idempotency-Key — второго заказа у Epinby не будет. */
+async function processEpinbyOrder(env, db, order, lang, chatId, isRetry = false) {
+  try {
+    await processEpinbyOrderInner(env, db, order, lang, chatId, isRetry);
+  } catch (e) {
+    console.log("processEpinbyOrder error", order.orderNumber, String(e).slice(0, 200));
+    await logEvent(db, "error", `заказ №${order.orderNumber} (Epinby): ${String(e).slice(0, 200)}`);
+    await db.delete(kvKeyIdemp("epinbycreate", order.internalId));
+    await notifyAdminEpinby(env, `заказ №${order.orderNumber}: ошибка при отправке в Epinby (${String(e).slice(0, 200)}). Повтор: /retryorder ${order.orderNumber}`);
+  }
+}
+
+async function processEpinbyOrderInner(env, db, order, lang, chatId, isRetry) {
+  const first = await idempotentOnce(db, "epinbycreate", order.internalId);
+  if (!first) return;
+
+  // Заказ точно НЕ создан у Epinby → закрываем и возвращаем деньги клиенту.
+  const failOrder = async (reason) => {
+    order.status = "failed";
+    if (order.items) order.items.forEach((l) => (l.status = "failed"));
+    await saveOrder(db, order);
+    const refundOk = await idempotentOnce(db, "refund", order.internalId);
+    if (refundOk) await walletRelease(db, order.userId, order.total, `order_failed:${order.orderNumber}`);
+    await restoreGiftPromo(db, order);
+    await notifyAdminEpinby(env, `заказ №${order.orderNumber} не создан. ${reason}. Клиенту возвращено ${fmtSom(order.total)} сом.`);
+    await sendMessage(env, chatId, t(lang, order.isGift ? "gift_failed" : "failed"), backHomeKeyboard(lang));
+  };
+
+  const line0 = order.items && order.items[0] ? order.items[0] : null;
+  const item = findItemBase(order.category, line0 ? line0.itemId : order.itemId);
+  const productId = item ? await getEpinbyProductId(db, item) : null;
+  const playerId = String(donixUidFromData(order.uidData) || "").trim();
+  if (!productId) return failOrder(`нет epinbyProductId для ${order.itemId}. Используйте /setepinby ${order.itemId} PRODUCT_ID`);
+  if (!/^\d+$/.test(playerId)) return failOrder("ID игрока должен состоять только из цифр");
+  // Epinby: qty всегда 1 → один заказ бота = один заказ Epinby.
+  if (order.items && (order.items.length > 1 || order.items.some((l) => (l.qty || 1) > 1))) {
+    return failOrder("для Epinby разрешена только 1 шт.");
+  }
+
+  let epOrderId = order.epinbyOrderId || null;
+  let created = null;
+  let costUsd = null;
+
+  if (!epOrderId) {
+    // 2. Баланс
+    const me = await epinbyBalance(env);
+    if (!me.ok || !me.data || !me.data.data) throw new Error(`getMe: ${epinbyErrText(me)}`);
+    const balance = Number(me.data.data.balance);
+
+    // 3. Товар в каталоге: существует, название не изменилось, есть в наличии, цена не выше допустимой
+    const catalog = await getEpinbyCatalog(env, true);
+    if (!catalog) throw new Error("каталог Epinby недоступен");
+    const prod = catalog.get(Number(productId));
+    if (!prod) return failOrder(`товар ${productId} пропал из каталога Epinby (категория ${EPINBY_CATEGORY_ID})`);
+    const norm = (s) => String(s || "").trim().toLowerCase();
+    if (item.epinbyName && norm(prod.name) !== norm(item.epinbyName)) {
+      return failOrder(`название товара ${productId} изменилось: «${prod.name}», ожидалось «${item.epinbyName}»`);
+    }
+    const stock = String(prod.stock_status || "").toUpperCase();
+    if (/OUT|UNAVAIL|SOLD/.test(stock) || (stock === "FINITE" && Number(prod.stock_count) <= 0)) {
+      return failOrder(`товар ${productId} нет в наличии у Epinby`);
+    }
+    costUsd = Number(prod.price);
+    if (!(costUsd > 0)) throw new Error("цена не подтверждена");
+    const rate = await getEpinbyRate(db);
+    const listPrice = line0 ? Number(line0.price) : Number(order.price);
+    if (costUsd * rate > listPrice) {
+      return failOrder(`цена Epinby $${costUsd} (≈${fmtSom(costUsd * rate)} сом по курсу ${rate}) выше цены для клиента ${fmtSom(listPrice)} сом. Поднимите цену или поправьте курс /epinbyrate`);
+    }
+    if (!(balance >= costUsd * 1.05)) {
+      await notifyAdminEpinby(env, `баланс $${balance} недостаточен для заказа $${costUsd}. Пополните баланс Epinby!`, "🔔");
+      return failOrder(`недостаточно средств на балансе Epinby ($${balance})`);
+    }
+
+    // 4. Игрок
+    const v = await epinbyValidateForItem(env, db, item, playerId);
+    if (v.state === "down") throw new Error("проверка игрока временно недоступна");
+    if (v.state === "invalid") return failOrder("игрок не подтверждён Epinby");
+
+    // 5. Заказ. Ключ детерминированный: при любом повторе остаётся тем же.
+    const body = { product_id: Number(productId), qty: 1, player_id: playerId };
+    if (env.APP_BASE_URL) {
+      body.callback_url = `${String(env.APP_BASE_URL).replace(/\/+$/, "")}/epinby-webhook`;
+      body.callback_mode = "events";
+    }
+    const r = await epinbyRequest(env, "POST", "/order", { body, idempotencyKey: `ffcis-${order.internalId}`, attempts: 4 });
+    if (r.ok && r.data && r.data.data && r.data.data.order_id) {
+      created = r.data.data;
+      epOrderId = created.order_id;
+    } else {
+      const code = epinbyErrCode(r);
+      if (code === "INSUFFICIENT_FUNDS") {
+        await notifyAdminEpinby(env, "INSUFFICIENT_FUNDS — пополните баланс Epinby!", "🔔");
+        return failOrder("недостаточно средств на балансе Epinby");
+      }
+      if (["VALIDATION_ERROR", "VALIDATION_REQUIRED", "SECURITY_ERROR"].includes(code)) return failOrder(`Epinby: ${epinbyErrText(r)}`);
+      // SERVICE_ERROR, PRICE_UNAVAILABLE, IDEMPOTENCY_CONFLICT, сеть, 5xx — результат неизвестен/временный: повторяем с тем же ключом.
+      throw new Error(epinbyErrText(r));
+    }
+  }
+
+  // Перечитываем заказ: вебхук мог прийти раньше, чем мы дошли сюда, — финальный статус не затираем.
+  const fresh = (await getOrder(db, order.internalId)) || order;
+  fresh.provider = "epinby";
+  fresh.epinbyOrderId = epOrderId;
+  fresh.epinbyClientId = `ffcis-${order.internalId}`;
+  if (costUsd) fresh.providerCost = costUsd;
+  if (fresh.status === "paid") {
+    fresh.status = "processing";
+    if (fresh.items) fresh.items.forEach((l) => { if (l.status === "pending") l.status = "processing"; });
+  }
+  await saveOrder(db, fresh);
+
+  const st = created ? epinbyStatus(created.status) : null;
+  if (st) await handleEpinbyFinalStatus(env, db, order.internalId, st);
+}
+
+/* Единая точка обработки финального статуса (вебхук и сверка). Безопасна при повторах. */
+async function handleEpinbyFinalStatus(env, db, internalId, status) {
+  const order = internalId ? await getOrder(db, internalId) : null;
+  if (!order || orderProvider(order) !== "epinby") return "unknown";
+  if (["completed", "failed", "refunded", "cancelled"].includes(order.status)) {
+    if (order.status !== status) await notifyAdminEpinby(env, `заказ №${order.orderNumber}: у нас «${order.status}», а Epinby сообщает «${status}». Проверьте вручную.`);
+    return "already_final";
+  }
+  if (order.status !== "paid" && order.status !== "processing") return "skipped";
+
+  const user = await getUser(db, order.userId);
+  const lang = user.lang || "ru";
+
+  if (status === "completed") {
+    order.status = "completed";
+    if (order.items) order.items.forEach((l) => (l.status = "completed"));
+    await saveOrder(db, order);
+    if (await idempotentOnce(db, "epreceipt", order.internalId)) await sendCompletedReceipt(env, user.id, lang, order);
+    return "completed";
+  }
+
+  // CANCELED / FAILED: Epinby отказал — возвращаем деньги клиенту на кошелёк в боте.
+  order.status = "failed";
+  if (order.items) order.items.forEach((l) => (l.status = "failed"));
+  await saveOrder(db, order);
+  const refundOk = await idempotentOnce(db, "refund", order.internalId);
+  if (refundOk) await walletRelease(db, order.userId, order.total, `epinby_failed:${order.orderNumber}`);
+  await restoreGiftPromo(db, order);
+  if (await idempotentOnce(db, "epfailmsg", order.internalId)) {
+    await sendMessage(env, user.id, t(lang, order.isGift ? "gift_failed" : "failed"), backHomeKeyboard(lang));
+    await notifyAdminEpinby(env, `заказ №${order.orderNumber} (Epinby #${order.epinbyOrderId || "?"}) отменён поставщиком. Клиенту возвращено ${fmtSom(order.total)} сом. Возврат у Epinby: https://epinby.com/p/refund-policy`, "❌");
+  }
+  return "failed";
+}
+
+/* Сверка заказа в «processing» с Epinby (источник истины — GET /order/{id}). */
+async function epinbyReconcileOrder(env, db, order) {
+  if (!order.epinbyOrderId) return { updated: false };
+  const r = await epinbyRequest(env, "GET", `/order/${encodeURIComponent(order.epinbyOrderId)}`, { attempts: 2 });
+  if (!r.ok || !r.data || !r.data.data) return { updated: false, error: epinbyErrText(r) };
+  const st = epinbyStatus(r.data.data.status);
+  if (!st) return { updated: false };
+  await handleEpinbyFinalStatus(env, db, order.internalId, st);
+  return { updated: true };
+}
+
+/* ---- Вебхук Epinby ---- */
+
+async function getEpinbyWebhookSecret(env, db) {
+  if (env.EPINBY_WEBHOOK_SECRET) return String(env.EPINBY_WEBHOOK_SECRET).trim();
+  const cached = await db.get("epinby:whsec");
+  if (cached) return cached;
+  const me = await epinbyBalance(env);
+  const s = me.ok && me.data && me.data.data ? me.data.data.webhook_secret : null;
+  if (s) await db.put("epinby:whsec", String(s), { expirationTtl: 3600 });
+  return s ? String(s) : null;
+}
+
+async function routeEpinbyWebhook(env, db, request, ctx) {
+  const rawBody = await request.text(); // подпись считается от СЫРОГО тела
+  const secret = await getEpinbyWebhookSecret(env, db);
+  const header = (request.headers.get("X-GAMEX-Signature") || "").trim().toLowerCase();
+  let valid = false;
+  if (secret && header) {
+    const computed = "sha256=" + (await donixHmacHex(secret, rawBody));
+    let diff = computed.length ^ header.length;
+    for (let i = 0; i < computed.length; i++) diff |= computed.charCodeAt(i) ^ (header.charCodeAt(i) || 0);
+    valid = diff === 0;
+  }
+  if (!valid) {
+    await logEvent(db, "webhook", "Epinby вебхук отклонён: неверная подпись (или нет секрета)");
+    return new Response("invalid signature", { status: 401 });
+  }
+  let event;
+  try {
+    event = JSON.parse(rawBody);
+  } catch {
+    return new Response("bad request", { status: 400 });
+  }
+  const eventId = request.headers.get("X-GAMEX-Event-Id") || (event && event.event_id) || null;
+
+  const work = (async () => {
+    try {
+      const evKey = eventId ? `epevt:${eventId}` : null;
+      if (evKey && (await db.get(evKey))) return; // повторная доставка
+      const cid = String((event && event.client_order_id) || "");
+      const internalId = cid.startsWith("ffcis-") ? cid.slice(6) : null;
+      const order = internalId ? await getOrder(db, internalId) : null;
+      if (!order || orderProvider(order) !== "epinby") {
+        await logEvent(db, "webhook", `Epinby: событие по неизвестному заказу ${cid.slice(0, 60)}`);
+        return;
+      }
+      await logEvent(db, "webhook", `Epinby: заказ ${event.order_id} → ${event.status}`);
+      // Вебхук вспомогательный: итог берём из GET /order/{id}, при его недоступности — из события.
+      let st = epinbyStatus(event.status);
+      const r = await epinbyRequest(env, "GET", `/order/${encodeURIComponent(event.order_id)}`, { attempts: 2 });
+      if (r.ok && r.data && r.data.data) st = epinbyStatus(r.data.data.status);
+      if (st) {
+        if (!order.epinbyOrderId && event.order_id) {
+          const o2 = await getOrder(db, order.internalId);
+          if (o2 && !o2.epinbyOrderId) { o2.epinbyOrderId = event.order_id; await saveOrder(db, o2); }
+        }
+        await handleEpinbyFinalStatus(env, db, order.internalId, st);
+      }
+      if (evKey) await db.put(evKey, "1", { expirationTtl: EPINBY_EVENT_TTL_SEC });
+    } catch (e) {
+      console.log("epinby-webhook handler error", String(e).slice(0, 200));
+      await logEvent(db, "error", `Epinby вебхук, обработчик: ${String(e).slice(0, 200)}`);
+    }
+  })();
+  if (ctx && ctx.waitUntil) ctx.waitUntil(work);
+  else await work;
+  return new Response("ok", { status: 200 });
+}
+
+/* ================= АДМИНКА: ПЕРЕКЛЮЧАТЕЛЬ ПОСТАВЩИКОВ ================= */
+
+function provCountsLine(items) {
+  const c = { donix: 0, mvp: 0, epinby: 0 };
+  for (const it of items) c[itemProvider(it)]++;
+  return ["donix", "mvp", "epinby"].filter((p) => c[p] > 0).map((p) => `${PROVIDER_ICONS[p]}${PROVIDER_LABELS[p]} ${c[p]}`).join(" · ");
+}
+
+/* Короткая сводка «кто сейчас выдаёт»: один поставщик — его имя, иначе «смешано». */
+function provSummary(items) {
+  const set = new Set(items.map((i) => itemProvider(i)));
+  if (set.size === 0) return "—";
+  if (set.size === 1) {
+    const p = [...set][0];
+    return `${PROVIDER_ICONS[p]} ${PROVIDER_LABELS[p]}`;
+  }
+  return "смешано";
+}
+
+function adminProvMainView() {
+  const lines = [
+    "🔀 Поставщики",
+    "",
+    "Выберите, кто выдаёт товары: по всем сразу, по игре или по каждому товару отдельно.",
+    "Уже созданные заказы не меняются — новый поставщик действует только на новые заказы.",
+    "",
+    "🟠 Donix  🟣 MVP  🟢 Epinby",
+    "",
+  ];
+  const rows = [];
+  const all = allSwitchableItems();
+  lines.push(`Всего переключаемых товаров: ${all.length} (${provCountsLine(all)})`);
+  const cats = Object.keys(CATALOG).filter((k) => CATALOG[k].items.some(isSwitchable));
+  for (const ck of cats) {
+    const its = CATALOG[ck].items.filter(isSwitchable);
+    rows.push([btn(`${CATALOG_LABELS[ck] || ck}: ${provSummary(its)}`, `admin:provcat:${ck}`)]);
+    lines.push(`${CATALOG_LABELS[ck] || ck}: ${provCountsLine(its)}`);
+  }
+  const provs = ["donix", "mvp", "epinby"].filter((p) => all.some((i) => providerAvailable(i, p)));
+  rows.push(provs.map((p) => btn(`ВСЕ → ${PROVIDER_ICONS[p]} ${PROVIDER_LABELS[p]}`, `admin:provall:${p}`)));
+  rows.push([btn("↩️ Все по умолчанию", "admin:provall:reset")]);
+  rows.push([btn("⬅️", "admin:home")]);
+  return { text: lines.join("\n"), keyboard: ikb(rows) };
+}
+
+async function adminProvCatView(db, catKey) {
+  const cat = CATALOG[catKey];
+  const items = (cat ? cat.items : []).filter(isSwitchable);
+  const lines = [`🔀 ${CATALOG_LABELS[catKey] || catKey}`, `Сейчас: ${provCountsLine(items)}`, "", "Нажмите на товар, чтобы выбрать поставщика только для него:"];
+  const rows = [];
+  const provs = ["donix", "mvp", "epinby"].filter((p) => items.some((i) => providerAvailable(i, p)));
+  rows.push(provs.map((p) => btn(`Вся игра → ${PROVIDER_ICONS[p]} ${PROVIDER_LABELS[p]}`, `admin:provcatset:${catKey}:${p}`)));
+  rows.push([btn("↩️ Игра по умолчанию", `admin:provcatset:${catKey}:reset`)]);
+  for (const i of items) {
+    rows.push([btn(`${PROVIDER_ICONS[itemProvider(i)]} ${i.name} — ${PROVIDER_LABELS[itemProvider(i)]}`, `admin:provitem:${catKey}:${i.id}`)]);
+  }
+  rows.push([btn("⬅️", "admin:prov")]);
+  return { text: lines.join("\n"), keyboard: ikb(rows) };
+}
+
+function adminProvItemView(catKey, itemId) {
+  const it = findItemBase(catKey, itemId);
+  if (!it) return adminProvMainView();
+  const cur = itemProvider(it);
+  const avail = availableProviders(it);
+  const lines = [
+    `🔀 ${it.name}`,
+    `Сейчас выдаёт: ${PROVIDER_ICONS[cur]} ${PROVIDER_LABELS[cur]}`,
+    `По умолчанию: ${PROVIDER_ICONS[it.baseProvider]} ${PROVIDER_LABELS[it.baseProvider]}`,
+  ];
+  const rows = [avail.map((p) => btn(`${p === cur ? "✅ " : ""}${PROVIDER_ICONS[p]} ${PROVIDER_LABELS[p]}`, `admin:provset:${itemId}:${p}`))];
+  rows.push([btn("↩️ По умолчанию", `admin:provset:${itemId}:reset`)]);
+  rows.push([btn("⬅️", `admin:provcat:${catKey}`)]);
+  return { text: lines.join("\n"), keyboard: ikb(rows) };
+}
+
 /* ================= ROUTE HANDLERS ================= */
 
 async function routeTelegramWebhook(env, db, request) {
@@ -6757,6 +7459,14 @@ async function syncProcessingOrders(env, db) {
       const mr = await mvpReconcileOrder(env, db, order);
       if (mr.updated) report.updated++;
       else if (mr.error) report.errors.push(`MVP №${order.orderNumber}: ${mr.error}`);
+      continue;
+    }
+    if (orderProvider(order) === "epinby") {
+      if (order.status !== "processing") continue;
+      report.checked++;
+      const er = await epinbyReconcileOrder(env, db, order);
+      if (er.updated) report.updated++;
+      else if (er.error) report.errors.push(`Epinby №${order.orderNumber}: ${er.error}`);
       continue;
     }
     const hasOpenLine = order.items && order.items.some((l) => !["completed", "failed", "refunded"].includes(l.status));
@@ -7051,6 +7761,12 @@ function maOrderView(o) {
 
 /* Проверка ID игрока и получение ника (так же, как в боте). */
 async function maValidateNick(env, db, catKey, item, uid) {
+  if (itemProvider(item) === "epinby") {
+    const ev = await epinbyValidateForItem(env, db, item, uid);
+    if (ev.state === "down") return { error: "unavailable" };
+    if (ev.state === "invalid") return { error: "bad_id" };
+    return { nick: ev.nick };
+  }
   if (itemProvider(item) === "mvp") {
     const mv = await mvpValidateForItem(env, db, item, uid);
     if (mv.state === "down") return { error: "unavailable" };
@@ -7681,6 +8397,7 @@ export default {
     const url = new URL(request.url);
     const db = env.DB;
     APP_URL = env.APP_BASE_URL ? `${String(env.APP_BASE_URL).replace(/\/+$/, "")}/app` : null;
+    await loadProviderOverrides(db);
 
     if (request.method === "GET" && (url.pathname === "/app" || url.pathname === "/app/")) {
       return new Response(APP_HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" } });
@@ -7702,6 +8419,10 @@ export default {
       return routeDonixWebhook(env, db, request);
     }
 
+    if (request.method === "POST" && url.pathname === "/epinby-webhook") {
+      return routeEpinbyWebhook(env, db, request, ctx);
+    }
+
     if (request.method === "POST" && url.pathname === "/mvp-webhook") {
       return routeMvpWebhook(env, db, request, ctx);
     }
@@ -7717,6 +8438,11 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(
       (async () => {
+        try {
+          await loadProviderOverrides(env.DB);
+        } catch (e) {
+          console.log("loadProviderOverrides error", String(e));
+        }
         try {
           await retryStuckPaidOrders(env, env.DB);
         } catch (e) {
