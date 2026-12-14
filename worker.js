@@ -7370,7 +7370,15 @@ async function processEpinbyStars(env, db, order, failOrder) {
   if (fresh.status === "paid") fresh.status = "processing";
   await saveOrder(db, fresh);
 
-  const st = created ? epinbyStatus(created.status) : null;
+  let st = created ? epinbyStatus(created.status) : null;
+  if (st) return void (await handleEpinbyFinalStatus(env, db, order.internalId, st));
+
+  // Не финальный статус (PROCESSING): сами опрашиваем Epinby ~25 секунд, чтобы заказ закрылся без cron и без команд.
+  for (let n = 0; n < 5 && !st; n++) {
+    await new Promise((r) => setTimeout(r, 5000));
+    const g = await epinbyRequest(env, "GET", `/telegram-stars/order/${encodeURIComponent(epOrderId)}`, { attempts: 1 });
+    if (g.ok && g.data && g.data.data) st = epinbyStatus(g.data.data.status);
+  }
   if (st) await handleEpinbyFinalStatus(env, db, order.internalId, st);
 }
 
