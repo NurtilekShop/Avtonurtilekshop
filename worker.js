@@ -517,24 +517,51 @@ const CATALOG = {
     name: "Mobile Legends",
     inputType: "ml_id",
     donixCategory: "mlbb",
+    // Цены: как у play.kg там, где товар есть у них, остальное — себестоимость Epinby × курс 90 + ~6%.
+    // Нижний предел цены = себестоимость × 1.046 (после комиссии 2.5% остаётся ≈ +2%). Поставщик по умолчанию — Epinby.
     items: [
-      { id: "ml_22", name: "20+2 Diamonds", price: 60, sku: "mobile-legends-20-2-diamonds" },
-      { id: "ml_weekly_elite", name: "Weekly Elite Bundle", price: 85, sku: "mobile-legends-weekly-elite-pack" },
-      { id: "ml_86", name: "78+8 Diamonds", price: 122, sku: "mobile-legends-78-8-diamonds" },
-      { id: "ml_weekly", name: "Weekly Pass", price: 155, sku: "mobile-legends-weekly-pass" },
-      { id: "ml_172", name: "156+16 Diamonds", price: 245, sku: "mobile-legends-156-16-diamonds" },
-      { id: "ml_170", name: "170 Diamonds", price: 306, sku: "mobile-legends-170-diamonds" },
-      { id: "ml_257", name: "234+23 Diamonds", price: 366, sku: "mobile-legends-234-23-diamonds" },
-      { id: "ml_monthly_elite", name: "Monthly Elite Pack", price: 397, sku: "mobile-legends-monthly-elite-pack" },
-      { id: "ml_240", name: "240 Diamonds", price: 445, sku: "mobile-legends-240-diamonds" },
-      { id: "ml_296", name: "296 Diamonds", price: 537, sku: "mobile-legends-296-diamonds" },
-      { id: "ml_twilight", name: "Twilight Pass", price: 808, sku: "mobile-legends-twilight-pass" },
-      { id: "ml_570", name: "504+66 Diamonds", price: 950, sku: "mobile-legends-504-66-diamonds" },
-      { id: "ml_706", name: "625+81 Diamonds", price: 984, sku: "mobile-legends-625-81-diamonds" },
-      { id: "ml_2195", name: "1860+335 Diamonds", price: 2942, sku: "mobile-legends-1860-335-diamonds" },
-      { id: "ml_2010", name: "2010 Diamonds", price: 3371, sku: "mobile-legends-2010-diamonds" },
-      { id: "ml_3688", name: "3099+589 Diamonds", price: 4904, sku: "mobile-legends-3099-589-diamonds" },
-      { id: "ml_5532", name: "4649+883 Diamonds", price: 7381, sku: "mobile-legends-4649-883-diamonds" },
+      { id: "ml_e239", name: "12 Diamonds", price: 22, provider: "epinby", epinbyProductId: 239, epinbyName: "12 Dimaond", fixed: true },
+      { id: "ml_e2737", name: "14 Diamonds", price: 23, provider: "epinby", epinbyProductId: 2737, epinbyName: "14 Diamonds", fixed: true },
+      { id: "ml_e2733", name: "10+1 Diamonds", price: 24, provider: "epinby", epinbyProductId: 2733, epinbyName: "10 + 1 Diamonds", fixed: true },
+      { id: "ml_e240", name: "19 Diamonds", price: 33, provider: "epinby", epinbyProductId: 240, epinbyName: "19 Dimaond", fixed: true },
+      { id: "ml_e233", name: "28 Diamonds", price: 48, provider: "epinby", epinbyProductId: 233, epinbyName: "28 Dimaond", fixed: true },
+      { id: "ml_22", name: "20+2 Diamonds", price: 49, sku: "mobile-legends-20-2-diamonds", provider: "epinby", fixed: true },
+      { id: "ml_e2751", name: "42 Diamonds", price: 66, provider: "epinby", epinbyProductId: 2751, epinbyName: "42 Diamonds", fixed: true },
+      { id: "ml_e2754", name: "50+5 Diamonds (First Top-Up)", price: 74, provider: "epinby", epinbyProductId: 2754, epinbyName: "50 + 5 Diamonds (First Top-Up Bonus)", fixed: true },
+      { id: "ml_weekly_elite", name: "Weekly Elite Bundle", price: 75, sku: "mobile-legends-weekly-elite-pack", provider: "epinby", fixed: true },
+      { id: "ml_e2757", name: "51+5 Diamonds", price: 104, provider: "epinby", epinbyProductId: 2757, epinbyName: "51 + 5 Diamonds", fixed: true },
+      { id: "ml_e2759", name: "70 Diamonds", price: 108, provider: "epinby", epinbyProductId: 2759, epinbyName: "70 Diamonds", fixed: true },
+      { id: "ml_86", name: "78+8 Diamonds", price: 117, sku: "mobile-legends-78-8-diamonds", provider: "epinby", fixed: true },
+      { id: "ml_weekly", name: "Weekly Pass", price: 148, sku: "mobile-legends-weekly-pass", provider: "epinby", fixed: true },
+      { id: "ml_e2735", name: "102+10 Diamonds", price: 208, provider: "epinby", epinbyProductId: 2735, epinbyName: "102 + 10 Diamonds", fixed: true },
+      { id: "ml_e2738", name: "140 Diamonds", price: 217, provider: "epinby", epinbyProductId: 2738, epinbyName: "140 Diamonds", fixed: true },
+      { id: "ml_e2740", name: "150+15 Diamonds (First Top-Up)", price: 226, provider: "epinby", epinbyProductId: 2740, epinbyName: "150 + 15 Diamonds (First Top-Up Bonus)", fixed: true },
+      { id: "ml_172", name: "156+16 Diamonds", price: 232, sku: "mobile-legends-156-16-diamonds", provider: "epinby", fixed: true },
+      { id: "ml_170", name: "170 Diamonds", price: 270, sku: "mobile-legends-170-diamonds", provider: "epinby", fixed: true },
+      { id: "ml_257", name: "234+23 Diamonds", price: 340, sku: "mobile-legends-234-23-diamonds", provider: "epinby", fixed: true },
+      { id: "ml_e2746", name: "250+25 Diamonds (First Top-Up)", price: 363, provider: "epinby", epinbyProductId: 2746, epinbyName: "250 + 25 Diamonds (First Top-Up Bonus)", fixed: true },
+      { id: "ml_monthly_elite", name: "Monthly Elite Pack", price: 379, sku: "mobile-legends-monthly-elite-pack", provider: "epinby", fixed: true },
+      { id: "ml_240", name: "240 Diamonds", price: 381, sku: "mobile-legends-240-diamonds", provider: "epinby", fixed: true },
+      { id: "ml_e2747", name: "284 Diamonds", price: 434, provider: "epinby", epinbyProductId: 2747, epinbyName: "284 Diamonds", fixed: true },
+      { id: "ml_296", name: "296 Diamonds", price: 468, sku: "mobile-legends-296-diamonds", provider: "epinby", fixed: true },
+      { id: "ml_e2750", name: "355 Diamonds", price: 542, provider: "epinby", epinbyProductId: 2750, epinbyName: "355 Diamonds", fixed: true },
+      { id: "ml_e2752", name: "429 Diamonds", price: 579, provider: "epinby", epinbyProductId: 2752, epinbyName: "429 Diamonds", fixed: true },
+      { id: "ml_e2755", name: "500+65 Diamonds (First Top-Up)", price: 746, provider: "epinby", epinbyProductId: 2755, epinbyName: "500 + 65 Diamonds (First Top-Up Bonus)", fixed: true },
+      { id: "ml_twilight", name: "Twilight Pass", price: 777, sku: "mobile-legends-twilight-pass", provider: "epinby", fixed: true },
+      { id: "ml_570", name: "504+66 Diamonds", price: 885, sku: "mobile-legends-504-66-diamonds", provider: "epinby", fixed: true },
+      { id: "ml_706", name: "625+81 Diamonds", price: 920, sku: "mobile-legends-625-81-diamonds", provider: "epinby", fixed: true },
+      { id: "ml_e2760", name: "716 Diamonds", price: 1084, provider: "epinby", epinbyProductId: 2760, epinbyName: "716 Diamonds", fixed: true },
+      { id: "ml_e2736", name: "1084 Diamonds", price: 1611, provider: "epinby", epinbyProductId: 2736, epinbyName: "1084 Diamonds", fixed: true },
+      { id: "ml_e2734", name: "1007+156 Diamonds", price: 1884, provider: "epinby", epinbyProductId: 2734, epinbyName: "1007 + 156 Diamonds", fixed: true },
+      { id: "ml_e2739", name: "1446 Diamonds", price: 2162, provider: "epinby", epinbyProductId: 2739, epinbyName: "1446 Diamonds", fixed: true },
+      { id: "ml_2195", name: "1860+335 Diamonds", price: 2861, sku: "mobile-legends-1860-335-diamonds", provider: "epinby", fixed: true },
+      { id: "ml_2010", name: "2010 Diamonds", price: 2927, sku: "mobile-legends-2010-diamonds", provider: "epinby", fixed: true },
+      { id: "ml_e2744", name: "2015+383 Diamonds", price: 3327, provider: "epinby", epinbyProductId: 2744, epinbyName: "2015 + 383 Diamonds", fixed: true },
+      { id: "ml_e2748", name: "2976 Diamonds", price: 4334, provider: "epinby", epinbyProductId: 2748, epinbyName: "2976 Diamonds", fixed: true },
+      { id: "ml_3688", name: "3099+589 Diamonds", price: 4772, sku: "mobile-legends-3099-589-diamonds", provider: "epinby", fixed: true },
+      { id: "ml_5532", name: "4649+883 Diamonds", price: 7238, sku: "mobile-legends-4649-883-diamonds", provider: "epinby", fixed: true },
+      { id: "ml_e2761", name: "7502 Diamonds", price: 10814, provider: "epinby", epinbyProductId: 2761, epinbyName: "7502 Diamonds", fixed: true },
+      { id: "ml_e2762", name: "7740+1548 Diamonds", price: 11961, provider: "epinby", epinbyProductId: 2762, epinbyName: "7740 + 1548 Diamonds", fixed: true },
     ],
   },
   codm: {
@@ -807,11 +834,76 @@ for (const it of CATALOG.freefire.items) {
   }
 }
 
+/* PUBG Mobile у Epinby: product_id и название (для сверки). Категория 32 (AUTO TOPUP) и 223 (UC, Global).
+   Поставщик по умолчанию остаётся MVP; переключение на Epinby — в админке «🔀 Поставщики». */
+const EPINBY_PUBG = {
+  uc_60: [3436, "60 UC"],
+  uc_325: [3437, "325 UC"],
+  uc_660: [3438, "660 UC"],
+  uc_1800: [3439, "1800 UC"],
+  uc_3850: [3440, "3850 UC"],
+  uc_8100: [3441, "8100 UC"],
+  prime_1m: [888, "Prime (1 Month)"],
+  prime_3m: [890, "Prime (3 Months)"],
+  prime_6m: [891, "Prime (6 Months)"],
+  prime_12m: [889, "Prime (12 Months)"],
+  primeplus_1m: [892, "Prime Plus (1 Month)"],
+  primeplus_3m: [894, "Prime Plus (3 Months)"],
+  primeplus_6m: [895, "Prime Plus (6 Months)"],
+  primeplus_12m: [893, "Prime Plus (12 Months)"],
+  pass_100: [883, "Elite Pass LV1-100"],
+  pass_plus_100: [885, "Elite Pass Plus LV1-100"],
+  pass_50: [884, "Elite Pass LV1-50"],
+  pack_first: [886, "First Purchase Pack"],
+  pack_mythic: [887, "Mythic Emblem Pack"],
+  pack_firearm: [896, "Upgradable Firearm Materials Pack"],
+  weekly_1: [897, "Weekly Deal Pack 1"],
+  weekly_2: [898, "Weekly Deal Pack 2"],
+  weekly_mythic: [899, "Weekly Mythic Emblem Value Pack"],
+};
+/* Mobile Legends Global у Epinby (game_id 11). Поставщик по умолчанию остаётся Donix. */
+const EPINBY_MLBB = {
+  ml_22: [2743, "20 + 2 Diamonds"],
+  ml_weekly_elite: [2765, "Weekly Elite Pack"],
+  ml_86: [2763, "78 + 8 Diamonds"],
+  ml_weekly: [413, "Weekly"],
+  ml_172: [2741, "156 + 16 Diamonds"],
+  ml_170: [235, "170 Dimaond"],
+  ml_257: [2745, "234 + 23 Diamonds"],
+  ml_monthly_elite: [2764, "Monthly Elite Pack"],
+  ml_240: [241, "240 Dimaond"],
+  ml_296: [232, "296 Dimaond"],
+  ml_twilight: [414, "Twilight"],
+  ml_570: [2756, "504 + 66 Diamonds"],
+  ml_706: [2758, "625 + 81 Diamonds"],
+  ml_2195: [2742, "1860 + 335 Diamonds"],
+  ml_2010: [236, "2010 Dimaond"],
+  ml_3688: [2749, "3099 + 589 Diamonds"],
+  ml_5532: [2753, "4649 + 883 Diamonds"],
+};
+for (const it of CATALOG.mlbb.items) {
+  const e = EPINBY_MLBB[it.id];
+  if (e) {
+    it.epinbyProductId = e[0];
+    it.epinbyName = e[1];
+  }
+}
+for (const [ck, cat] of Object.entries(CATALOG)) {
+  if (!ck.startsWith("pubg_")) continue;
+  for (const it of cat.items) {
+    const e = EPINBY_PUBG[it.id];
+    if (e) {
+      it.epinbyProductId = e[0];
+      it.epinbyName = e[1];
+    }
+  }
+}
+
 // У каждого товара есть поставщик по умолчанию ("donix", "mvp" или "manual") и providerProductId (для "mvp").
 // Фактического поставщика админ может переключать в боте (см. itemProvider и «🔀 Поставщики»).
 for (const cat of Object.values(CATALOG)) {
   for (const it of cat.items) {
-    it.provider = it.provider === "mvp" ? "mvp" : it.provider === "manual" ? "manual" : "donix";
+    it.provider = it.provider === "mvp" ? "mvp" : it.provider === "epinby" ? "epinby" : it.provider === "manual" ? "manual" : "donix";
     it.baseProvider = it.provider;
     if (it.providerProductId === undefined) it.providerProductId = null;
   }
@@ -5135,7 +5227,7 @@ async function adminWalletsView(db, page) {
 /* ================= ADMIN: SETTINGS / LOGS ================= */
 
 async function adminSettingsView(env, db) {
-  const [ffMaint, markup, starRate, refPercent, ping, bal, mvpBal, mvpThreshold, mvpTestOn] = await Promise.all([
+  const [ffMaint, markup, starRate, refPercent, ping, bal, mvpBal, mvpThreshold, mvpTestOn, starsProv] = await Promise.all([
     isFreefireMaintenance(db),
     db.get("config:markup_percent"),
     getEffectiveStarsPricePerStar(db),
@@ -5145,6 +5237,7 @@ async function adminSettingsView(env, db) {
     env.SECOND_API_KEY ? mvpBalance(env) : Promise.resolve(null),
     getMvpLowBalanceThreshold(db),
     isMvpTestEnabled(db),
+    db.get("config:stars_provider"),
   ]);
   const mvpLine = !env.SECOND_API_KEY
     ? "не настроен (нет SECOND_API_KEY)"
@@ -5167,10 +5260,12 @@ async function adminSettingsView(env, db) {
     `Баланс MVP: ${mvpLine}`,
     `Порог баланса MVP: ${mvpThreshold > 0 ? mvpThreshold + " сом" : "выключен (0)"}`,
     `MVP тест-товар в боте: ${mvpTestOn ? "ПОКАЗЫВАЕТСЯ 🧪" : "скрыт"}`,
+    `Telegram Stars выдаёт: ${starsProv === "epinby" ? "🟢 Epinby" : "🟠 Donix"}`,
   ].join("\n");
   const keyboard = ikb([
     [btn(ffMaint ? "✅ Выключить техработы FF" : "🛠 Включить техработы FF", "admin:ffmaint")],
     [btn("🔄 Обновить цены из Donix", "admin:syncnow")],
+    [btn(starsProv === "epinby" ? "⭐ Stars → Donix" : "⭐ Stars → Epinby", "admin:starsprov")],
     [btn(mvpTestOn ? "🧪 Скрыть MVP тест-товар" : "🧪 Показать MVP тест-товар", "admin:mvptest")],
     [btn("✏️ Порог баланса MVP", "admin:mvpthreshold")],
     [btn("♻️ Обновить экран", "admin:settings")],
@@ -5831,6 +5926,13 @@ async function handleAdminCallback(env, db, cq, a, b, c, lang) {
     await logEvent(db, "settings", `Техработы Free Fire: ${now ? "выключены" : "включены"}`);
     const view = await adminSettingsView(env, db);
     await editMessage(env, chatId, messageId, view.text, view.keyboard);
+  } else if (a === "starsprov") {
+    const now = (await db.get("config:stars_provider")) === "epinby";
+    await db.put("config:stars_provider", now ? "donix" : "epinby");
+    STARS_PROV = now ? "donix" : "epinby";
+    await logEvent(db, "settings", `Telegram Stars → ${now ? "Donix" : "Epinby"}`);
+    const view = await adminSettingsView(env, db);
+    await editMessage(env, chatId, messageId, view.text, view.keyboard);
   } else if (a === "mvptest") {
     const now = await isMvpTestEnabled(db);
     await db.put("config:mvp_test", now ? "off" : "on");
@@ -6373,6 +6475,8 @@ const mvpSleep = (ms) => new Promise((r) => setTimeout(r, ms));
    Хранятся одним JSON в KV (config:provider_ov), в памяти кэшируются на 10 секунд. */
 let PROVIDER_OV = {};
 let PROVIDER_OV_AT = 0;
+const ML_PRICES_V = "2026-12-14"; // меняйте строку, чтобы заново записать цены Mobile Legends из кода
+let STARS_PROV = "donix"; // кто выдаёт Telegram Stars: "donix" | "epinby" (переключается в «Настройки»)
 const PROVIDER_LABELS = { donix: "Donix", mvp: "MVP", epinby: "Epinby" };
 const PROVIDER_ICONS = { donix: "🟠", mvp: "🟣", epinby: "🟢" };
 
@@ -6381,6 +6485,11 @@ async function loadProviderOverrides(db) {
   try {
     const v = await getJSON(db, "config:provider_ov", {});
     PROVIDER_OV = v && typeof v === "object" ? v : {};
+    STARS_PROV = (await db.get("config:stars_provider")) === "epinby" ? "epinby" : "donix";
+    if ((await db.get("config:ml_prices_v")) !== ML_PRICES_V) {
+      for (const it of CATALOG.mlbb.items) await setPriceOverride(db, "mlbb", it.id, it.price);
+      await db.put("config:ml_prices_v", ML_PRICES_V);
+    }
   } catch (e) {
     console.log("loadProviderOverrides error", String(e));
   }
@@ -6463,6 +6572,7 @@ function orderProvider(order) {
 
 /* Поставщик по каталогу (для новых заказов записывается в order.provider). */
 function catalogOrderProvider(order) {
+  if (order && order.category === "tg_stars") return STARS_PROV === "epinby" ? "epinby" : "donix";
   const firstId = order && order.items && order.items[0] ? order.items[0].itemId : order && order.itemId;
   const cat0 = order && CATALOG[order.category];
   return itemProvider(findItemBase(order && order.category, firstId) || (cat0 && cat0.steam ? cat0.items[0] : null));
@@ -6947,6 +7057,8 @@ async function routeMvpWebhook(env, db, request, ctx) {
 
 const EPINBY_BASE = "https://epinby.com/api/v1";
 const EPINBY_CATEGORY_ID = 20;
+const EPINBY_CATEGORY_IDS = [20, 32, 223];
+const EPINBY_GAME_IDS = [11]; // Mobile Legends Global (категорию задавать не нужно — берём по game_id) // Free Fire CIS, PUBG AUTO TOPUP, PUBG WEB AUTO (Global)
 const EPINBY_DEFAULT_RATE = 90; // сом за $1: защита от убыточного заказа (меняется командой /epinbyrate)
 const EPINBY_EVENT_TTL_SEC = 7 * 24 * 60 * 60;
 
@@ -7020,12 +7132,23 @@ let epinbyCatalogCache = { at: 0, map: null };
 async function getEpinbyCatalog(env, force = false) {
   if (!force && epinbyCatalogCache.map && Date.now() - epinbyCatalogCache.at < 120000) return epinbyCatalogCache.map;
   const all = [];
-  for (let page = 1; page <= 5; page++) {
-    const r = await epinbyRequest(env, "GET", `/products?category_id=${EPINBY_CATEGORY_ID}&per_page=100&page=${page}`, { attempts: 3 });
-    if (!r.ok || !r.data || !Array.isArray(r.data.data)) return epinbyCatalogCache.map;
-    all.push(...r.data.data);
-    const meta = r.data.meta;
-    if (!meta || page >= Number(meta.last_page || 1)) break;
+  for (const catId of EPINBY_CATEGORY_IDS) {
+    for (let page = 1; page <= 5; page++) {
+      const r = await epinbyRequest(env, "GET", `/products?category_id=${catId}&per_page=100&page=${page}`, { attempts: 3 });
+      if (!r.ok || !r.data || !Array.isArray(r.data.data)) return epinbyCatalogCache.map;
+      all.push(...r.data.data);
+      const meta = r.data.meta;
+      if (!meta || page >= Number(meta.last_page || 1)) break;
+    }
+  }
+  for (const gid of EPINBY_GAME_IDS) {
+    for (let page = 1; page <= 5; page++) {
+      const r = await epinbyRequest(env, "GET", `/products?game_id=${gid}&per_page=100&page=${page}`, { attempts: 3 });
+      if (!r.ok || !r.data || !Array.isArray(r.data.data)) return epinbyCatalogCache.map;
+      all.push(...r.data.data);
+      const meta = r.data.meta;
+      if (!meta || page >= Number(meta.last_page || 1)) break;
+    }
   }
   const map = new Map(all.map((p) => [Number(p.id), p]));
   epinbyCatalogCache = { at: Date.now(), map };
@@ -7038,7 +7161,7 @@ async function epinbyBalance(env) {
 
 /* Проверка игрока (деньги не списываются). Возвращает { state: "ok" | "invalid" | "down", nick }.
    Валиден, если nickname_verified == true ИЛИ validation_optional == true. */
-async function epinbyValidateForItem(env, db, item, uid) {
+async function epinbyValidateForItem(env, db, item, uid, serverId = null) {
   const productId = await getEpinbyProductId(db, item);
   if (!productId) {
     await notifyAdminEpinby(env, `у товара ${item.id} не задан product_id. Используйте /setepinby ${item.id} PRODUCT_ID`);
@@ -7046,7 +7169,7 @@ async function epinbyValidateForItem(env, db, item, uid) {
   }
   const playerId = String(uid).trim();
   if (!/^\d+$/.test(playerId)) return { state: "invalid", nick: null };
-  const r = await epinbyRequest(env, "POST", "/validate-player", { body: { product_id: productId, player_id: playerId }, attempts: 3 });
+  const r = await epinbyRequest(env, "POST", "/validate-player", { body: { product_id: productId, player_id: playerId, ...(serverId ? { server_id: String(serverId).trim() } : {}) }, attempts: 3 });
   if (r.ok && r.data && r.data.success !== false) {
     const d = r.data.data || {};
     if (d.nickname_verified === true || d.validation_optional === true) {
@@ -7096,6 +7219,8 @@ async function processEpinbyOrderInner(env, db, order, lang, chatId, isRetry) {
     await sendMessage(env, chatId, t(lang, order.isGift ? "gift_failed" : "failed"), backHomeKeyboard(lang));
   };
 
+  if (order.category === "tg_stars") return processEpinbyStars(env, db, order, failOrder);
+
   const line0 = order.items && order.items[0] ? order.items[0] : null;
   const item = findItemBase(order.category, line0 ? line0.itemId : order.itemId);
   const productId = item ? await getEpinbyProductId(db, item) : null;
@@ -7143,12 +7268,13 @@ async function processEpinbyOrderInner(env, db, order, lang, chatId, isRetry) {
     }
 
     // 4. Игрок
-    const v = await epinbyValidateForItem(env, db, item, playerId);
+    const v = await epinbyValidateForItem(env, db, item, playerId, order.uidData && order.uidData["Server ID"]);
     if (v.state === "down") throw new Error("проверка игрока временно недоступна");
     if (v.state === "invalid") return failOrder("игрок не подтверждён Epinby");
 
     // 5. Заказ. Ключ детерминированный: при любом повторе остаётся тем же.
     const body = { product_id: Number(productId), qty: 1, player_id: playerId };
+    if (order.uidData && order.uidData["Server ID"]) body.server_id = String(order.uidData["Server ID"]).trim();
     if (env.APP_BASE_URL) {
       body.callback_url = `${String(env.APP_BASE_URL).replace(/\/+$/, "")}/epinby-webhook`;
       body.callback_mode = "events";
@@ -7179,6 +7305,69 @@ async function processEpinbyOrderInner(env, db, order, lang, chatId, isRetry) {
     fresh.status = "processing";
     if (fresh.items) fresh.items.forEach((l) => { if (l.status === "pending") l.status = "processing"; });
   }
+  await saveOrder(db, fresh);
+
+  const st = created ? epinbyStatus(created.status) : null;
+  if (st) await handleEpinbyFinalStatus(env, db, order.internalId, st);
+}
+
+/* Telegram Stars у Epinby: отдельный API (/telegram-stars/*). Вебхука нет — итог добирает сверка (cron / «Заказы»). */
+async function processEpinbyStars(env, db, order, failOrder) {
+  const stars = Number(order.uidData && order.uidData.Stars);
+  const username = String((order.uidData && order.uidData.Username) || "").replace(/^@/, "").trim();
+  if (!Number.isInteger(stars) || stars < 50) return failOrder(`неверное количество Stars: ${order.uidData && order.uidData.Stars}`);
+  if (!username) return failOrder("не найден @username получателя");
+
+  let epOrderId = order.epinbyOrderId || null;
+  let created = null;
+  let costUsd = null;
+
+  if (!epOrderId) {
+    const cfg = await epinbyRequest(env, "GET", "/telegram-stars/config", { attempts: 3 });
+    if (!cfg.ok || !cfg.data || !cfg.data.data) throw new Error(`stars config: ${epinbyErrText(cfg)}`);
+    const c = cfg.data.data;
+    if (c.enabled === false || c.service_online === false) return failOrder("Stars у Epinby сейчас отключены");
+    if (stars < Number(c.min_stars || 50) || stars > Number(c.max_stars || 10000)) return failOrder(`количество ${stars} вне лимитов Epinby (${c.min_stars}–${c.max_stars})`);
+
+    const q = await epinbyRequest(env, "POST", "/telegram-stars/quote", { body: { stars_amount: stars }, attempts: 3 });
+    if (!q.ok || !q.data || !q.data.data) throw new Error(`stars quote: ${epinbyErrText(q)}`);
+    costUsd = Number(q.data.data.reseller_price_usd);
+    if (!(costUsd > 0)) throw new Error("цена Stars не подтверждена");
+    const rate = await getEpinbyRate(db);
+    if (costUsd * rate > Number(order.price)) {
+      return failOrder(`цена Epinby $${costUsd} (≈${fmtSom(costUsd * rate)} сом по курсу ${rate}) выше цены для клиента ${fmtSom(order.price)} сом. Поднимите курс Stars или поправьте /epinbyrate`);
+    }
+    const balance = Number(c.balance);
+    if (Number.isFinite(balance) && !(balance >= costUsd * 1.05)) {
+      await notifyAdminEpinby(env, `баланс $${balance} недостаточен для Stars на $${costUsd}. Пополните баланс Epinby!`, "🔔");
+      return failOrder(`недостаточно средств на балансе Epinby ($${balance})`);
+    }
+
+    const r = await epinbyRequest(env, "POST", "/telegram-stars/order", {
+      body: { telegram_username: username, stars_amount: stars },
+      idempotencyKey: `stars-${order.internalId}`,
+      attempts: 4,
+    });
+    if (r.ok && r.data && r.data.data && r.data.data.order_id) {
+      created = r.data.data;
+      epOrderId = created.order_id;
+    } else {
+      const code = epinbyErrCode(r);
+      if (code === "INSUFFICIENT_FUNDS") {
+        await notifyAdminEpinby(env, "INSUFFICIENT_FUNDS (Stars) — пополните баланс Epinby!", "🔔");
+        return failOrder("недостаточно средств на балансе Epinby");
+      }
+      if (["VALIDATION_ERROR", "SERVICE_DISABLED", "SECURITY_ERROR"].includes(code)) return failOrder(`Epinby: ${epinbyErrText(r)}`);
+      throw new Error(epinbyErrText(r)); // результат неизвестен: повтор идёт с тем же ключом
+    }
+  }
+
+  const fresh = (await getOrder(db, order.internalId)) || order;
+  fresh.provider = "epinby";
+  fresh.epinbyOrderId = epOrderId;
+  fresh.epinbyClientId = `stars-${order.internalId}`;
+  if (costUsd) fresh.providerCost = costUsd;
+  if (fresh.status === "paid") fresh.status = "processing";
   await saveOrder(db, fresh);
 
   const st = created ? epinbyStatus(created.status) : null;
@@ -7223,7 +7412,8 @@ async function handleEpinbyFinalStatus(env, db, internalId, status) {
 /* Сверка заказа в «processing» с Epinby (источник истины — GET /order/{id}). */
 async function epinbyReconcileOrder(env, db, order) {
   if (!order.epinbyOrderId) return { updated: false };
-  const r = await epinbyRequest(env, "GET", `/order/${encodeURIComponent(order.epinbyOrderId)}`, { attempts: 2 });
+  const base = order.category === "tg_stars" ? "/telegram-stars/order" : "/order";
+  const r = await epinbyRequest(env, "GET", `${base}/${encodeURIComponent(order.epinbyOrderId)}`, { attempts: 2 });
   if (!r.ok || !r.data || !r.data.data) return { updated: false, error: epinbyErrText(r) };
   const st = epinbyStatus(r.data.data.status);
   if (!st) return { updated: false };
@@ -7556,7 +7746,7 @@ async function routePaymentWebhook(env, db, request, ctx) {
         const buyerLang = buyer.lang || "ru";
         if (order.guest && order.contact) {
           try {
-            await sendMessage(env, env.ADMIN_ID, `🌐 Гостевой заказ №${order.orderNumber} оплачен (без Telegram)\nГость ID: ${guestCode(order.userId)}\nWhatsApp: ${order.contact}\nТовар: ${order.itemName}\nСумма: ${fmtSom(order.total)} сом`);
+            await sendMessage(env, env.ADMIN_ID, `🌐 Гостевой заказ №${order.orderNumber} оплачен (без Telegram)\nГость ID: ${guestCode(order.userId)}\nWhatsApp: ${order.contact}\nТовар: ${order.itemName}${Object.keys(order.uidData || {}).length ? "\n" + Object.entries(order.uidData).map(([k, v]) => `${k}: ${v}`).join("\n") : ""}\nСумма: ${fmtSom(order.total)} сом`);
           } catch (e) {
             console.log("guest admin notify error", String(e));
           }
