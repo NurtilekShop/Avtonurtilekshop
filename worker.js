@@ -4272,10 +4272,10 @@ async function handleMessage(env, db, msg) {
   if (/^\/epinbyproducts/i.test(text) && isAdmin(env, userId)) {
     const cat = await getEpinbyCatalog(env, true);
     if (!cat) {
-      await sendMessage(env, chatId, "⚠️ Epinby: каталог недоступен (проверьте EPINBY_API_KEY).");
+      await sendMessage(env, chatId, escHtml(`⚠️ Epinby: каталог недоступен. ${epinbyCatalogCache.lastError || ""}`));
       return;
     }
-    const lines = [`🟢 Epinby, категория ${EPINBY_CATEGORY_ID}: ${cat.size} шт. (id — название — $)`];
+    const lines = [`🟢 Epinby: ${cat.size} шт. (id — название — $)`, ...cat.errors.map((e) => `⚠️ не загрузилось: ${e}`)];
     for (const p of cat.values()) lines.push(`${p.id} — ${p.name} — ${p.price}`);
     await sendMessage(env, chatId, escHtml(lines.join("\n")).slice(0, 3900));
     return;
@@ -7128,29 +7128,44 @@ async function getEpinbyRate(db) {
 }
 
 let epinbyCatalogCache = { at: 0, map: null };
-/* Каталог категории 20 (с пагинацией) в виде Map<id, товар>. Кэш 2 минуты; при сбое отдаёт старую копию. */
+const epinbySourceCache = new Map(); // источник -> последний успешно загруженный список
+
+/* Все страницы одного источника. Возвращает { items } или { error }. */
+async function epinbyLoadSource(env, query) {
+  const items = [];
+  for (let page = 1; page <= 5; page++) {
+    const r = await epinbyRequest(env, "GET", `/products?${query}&per_page=100&page=${page}`, { attempts: 3 });
+    if (!r.ok || !r.data || !Array.isArray(r.data.data)) return { error: `${query}: HTTP ${r.status} ${epinbyErrText(r)}` };
+    items.push(...r.data.data);
+    const meta = r.data.meta;
+    if (!meta || page >= Number(meta.last_page || 1)) break;
+  }
+  return { items };
+}
+
+/* Каталог в виде Map<id, товар>. Кэш 2 минуты. Источники независимы: сбой PUBG или MLBB
+   не блокирует Free Fire. map.errors — какие источники сейчас не ответили. */
 async function getEpinbyCatalog(env, force = false) {
   if (!force && epinbyCatalogCache.map && Date.now() - epinbyCatalogCache.at < 120000) return epinbyCatalogCache.map;
+  const queries = [
+    ...EPINBY_CATEGORY_IDS.map((id) => `category_id=${id}`),
+    ...EPINBY_GAME_IDS.map((id) => `game_id=${id}`),
+  ];
   const all = [];
-  for (const catId of EPINBY_CATEGORY_IDS) {
-    for (let page = 1; page <= 5; page++) {
-      const r = await epinbyRequest(env, "GET", `/products?category_id=${catId}&per_page=100&page=${page}`, { attempts: 3 });
-      if (!r.ok || !r.data || !Array.isArray(r.data.data)) return epinbyCatalogCache.map;
-      all.push(...r.data.data);
-      const meta = r.data.meta;
-      if (!meta || page >= Number(meta.last_page || 1)) break;
-    }
+  const errors = [];
+  for (const q of queries) {
+    const res = await epinbyLoadSource(env, q);
+    if (res.items) epinbySourceCache.set(q, res.items);
+    else errors.push(res.error);
+    all.push(...(res.items || epinbySourceCache.get(q) || []));
   }
-  for (const gid of EPINBY_GAME_IDS) {
-    for (let page = 1; page <= 5; page++) {
-      const r = await epinbyRequest(env, "GET", `/products?game_id=${gid}&per_page=100&page=${page}`, { attempts: 3 });
-      if (!r.ok || !r.data || !Array.isArray(r.data.data)) return epinbyCatalogCache.map;
-      all.push(...r.data.data);
-      const meta = r.data.meta;
-      if (!meta || page >= Number(meta.last_page || 1)) break;
-    }
-  }
+  if (errors.length) console.log("epinby catalog errors", errors.join(" | ").slice(0, 500));
   const map = new Map(all.map((p) => [Number(p.id), p]));
+  map.errors = errors;
+  if (!map.size && errors.length) {
+    epinbyCatalogCache = { at: 0, map: null, lastError: errors[0] };
+    return null;
+  }
   epinbyCatalogCache = { at: Date.now(), map };
   return map;
 }
@@ -7244,8 +7259,10 @@ async function processEpinbyOrderInner(env, db, order, lang, chatId, isRetry) {
 
     // 3. Товар в каталоге: существует, название не изменилось, есть в наличии, цена не выше допустимой
     const catalog = await getEpinbyCatalog(env, true);
-    if (!catalog) throw new Error("каталог Epinby недоступен");
+    if (!catalog) throw new Error(`каталог Epinby недоступен (${epinbyCatalogCache.lastError || "нет ответа"})`);
     const prod = catalog.get(Number(productId));
+    // Если часть каталога не загрузилась, не отменяем заказ, а оставляем «paid» для повтора.
+    if (!prod && catalog.errors.length) throw new Error(`каталог Epinby загружен не полностью (${catalog.errors.join("; ")})`);
     if (!prod) return failOrder(`товар ${productId} пропал из каталога Epinby (категория ${EPINBY_CATEGORY_ID})`);
     const norm = (s) => String(s || "").trim().toLowerCase();
     if (item.epinbyName && norm(prod.name) !== norm(item.epinbyName)) {
