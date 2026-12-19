@@ -7155,12 +7155,13 @@ async function getEpinbyCatalog(env, force = false) {
   ];
   const all = [];
   const errors = [];
-  for (const q of queries) {
-    const res = await epinbyLoadSource(env, q);
+  const results = await Promise.all(queries.map((q) => epinbyLoadSource(env, q)));
+  results.forEach((res, i) => {
+    const q = queries[i];
     if (res.items) epinbySourceCache.set(q, res.items);
     else errors.push(res.error);
     all.push(...(res.items || epinbySourceCache.get(q) || []));
-  }
+  });
   if (errors.length) console.log("epinby catalog errors", errors.join(" | ").slice(0, 500));
   const map = new Map(all.map((p) => [Number(p.id), p]));
   map.errors = errors;
@@ -7260,7 +7261,8 @@ async function processEpinbyOrderInner(env, db, order, lang, chatId, isRetry) {
     const balance = Number(me.data.data.balance);
 
     // 3. Товар в каталоге: существует, название не изменилось, есть в наличии, цена не выше допустимой
-    const catalog = await getEpinbyCatalog(env, true);
+    let catalog = await getEpinbyCatalog(env, false);
+    if (catalog && !catalog.get(Number(productId))) catalog = await getEpinbyCatalog(env, true);
     if (!catalog) throw new Error(`каталог Epinby недоступен (${epinbyCatalogCache.lastError || "нет ответа"})`);
     const prod = catalog.get(Number(productId));
     // Если часть каталога не загрузилась, не отменяем заказ, а оставляем «paid» для повтора.
@@ -7298,7 +7300,13 @@ async function processEpinbyOrderInner(env, db, order, lang, chatId, isRetry) {
       body.callback_url = `${String(env.APP_BASE_URL).replace(/\/+$/, "")}/epinby-webhook`;
       body.callback_mode = "events";
     }
-    const r = await epinbyRequest(env, "POST", "/order", { body, idempotencyKey: `ffcis-${order.internalId}`, attempts: 4 });
+    let r = await epinbyRequest(env, "POST", "/order", { body, idempotencyKey: `ffcis-${order.internalId}`, attempts: 4 });
+    if (!r.ok && epinbyErrCode(r) === "VALIDATION_REQUIRED") {
+      // Epinby требует свежую проверку игрока перед заказом: проверяем ещё раз и повторяем заказ тем же ключом.
+      const v2 = await epinbyValidateForItem(env, db, item, playerId, order.uidData && order.uidData["Server ID"]);
+      if (v2.state === "ok") r = await epinbyRequest(env, "POST", "/order", { body, idempotencyKey: `ffcis-${order.internalId}`, attempts: 4 });
+      else if (v2.state === "down") throw new Error("проверка игрока временно недоступна");
+    }
     if (r.ok && r.data && r.data.data && r.data.data.order_id) {
       created = r.data.data;
       epOrderId = created.order_id;
@@ -7326,7 +7334,14 @@ async function processEpinbyOrderInner(env, db, order, lang, chatId, isRetry) {
   }
   await saveOrder(db, fresh);
 
-  const st = created ? epinbyStatus(created.status) : null;
+  let st = created ? epinbyStatus(created.status) : null;
+  // Не финальный статус (PENDING/PROCESSING): сами опрашиваем Epinby ~25 секунд, чтобы заказ закрылся
+  // даже без вебхука и cron. Если не успел — добьют вебхук или сверка (cron / «Заказы»).
+  for (let n = 0; n < 5 && !st; n++) {
+    await new Promise((r) => setTimeout(r, 5000));
+    const g = await epinbyRequest(env, "GET", `/order/${encodeURIComponent(epOrderId)}`, { attempts: 1 });
+    if (g.ok && g.data && g.data.data) st = epinbyStatus(g.data.data.status);
+  }
   if (st) await handleEpinbyFinalStatus(env, db, order.internalId, st);
 }
 
