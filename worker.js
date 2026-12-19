@@ -4365,10 +4365,12 @@ async function handleMessage(env, db, msg) {
       await sendMessage(env, chatId, `Заказ №${o.orderNumber} уже выполнен.`);
       return;
     }
-    if (o.status === "pending_payment" || o.status === "cancelled") {
-      await sendMessage(env, chatId, `Заказ №${o.orderNumber} в статусе «${o.status}» — он не оплачен, закрывать нельзя.`);
+    const force = /\b(force|!|принудительно)\s*$/i.test(text.trim());
+    if ((o.status === "pending_payment" || o.status === "cancelled") && !force) {
+      await sendMessage(env, chatId, `Заказ №${o.orderNumber} в статусе «${o.status}» — бот считает его неоплаченным.\nЕсли вы сами проверили оплату и выдали товар, закройте принудительно:\n/closeorder ${o.orderNumber} force`);
       return;
     }
+    if (force && (o.status === "pending_payment" || o.status === "cancelled")) o.closedForced = o.status;
     o.status = "completed";
     o.closedManually = true;
     if (o.items) o.items.forEach((l) => {
