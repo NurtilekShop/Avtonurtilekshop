@@ -5023,8 +5023,31 @@ async function adminCategoryItemsView(db, catKey) {
   return { text: `${CATALOG_LABELS[catKey] || catKey}\nВыберите товар, чтобы изменить его цену:`, keyboard: ikb(rows) };
 }
 
+/* Админ вводит Telegram ID, полный id гостя (g_...) или гостевой код G-XXXXXXXX (первые 8 символов).
+   Возвращает id пользователя в KV или null. */
+async function resolveAdminTargetId(db, raw) {
+  const q = String(raw || "").trim();
+  if (/^\d+$/.test(q)) return q;
+  if (/^g_[0-9a-f-]{8,40}$/i.test(q)) return q.toLowerCase();
+  const m = q.match(/^g[-_ ]?([0-9a-f]{8})$/i);
+  if (!m) return null;
+  const prefix = "user:g_" + m[1].toLowerCase();
+  let cursor;
+  do {
+    const res = await db.list({ prefix, cursor });
+    if (res.keys.length) return res.keys[0].name.slice("user:".length);
+    cursor = res.list_complete ? undefined : res.cursor;
+  } while (cursor);
+  return null;
+}
+
 function adminBalanceView(user) {
-  const text = [`👤 Пользователь: ${user.id}`, `💰 Баланс: ${user.balance} сом`].join("\n");
+  const isGuest = String(user.id).startsWith("g_");
+  const text = [
+    isGuest ? `👤 Гость с сайта: ${guestCode(user.id)}` : `👤 Пользователь: ${user.id}`,
+    `💰 Баланс: ${user.balance} сом`,
+    `🧾 Потрачено: ${user.spent || 0} сом`,
+  ].join("\n");
   const keyboard = ikb([
     [btn("➕ Пополнить", `admin:baltopup:${user.id}`), btn("➖ Списать", `admin:baldeduct:${user.id}`)],
     [btn("⬅️", "admin:home")],
@@ -5213,7 +5236,7 @@ async function adminWalletsView(db, page) {
   let n = cur * ADMIN_WALLETS_PER_PAGE;
   for (const u of slice) {
     n++;
-    lines.push(`${n}. ${escHtml(u.id)} @${escHtml(u.username || "-")} — ${fmtSom(u.balance || 0)} сом (потрачено: ${fmtSom(u.spent || 0)} сом)`);
+    lines.push(`${n}. ${String(u.id).startsWith("g_") ? "🌐 " + guestCode(u.id) : escHtml(u.id) + " @" + escHtml(u.username || "-")} — ${fmtSom(u.balance || 0)} сом (потрачено: ${fmtSom(u.spent || 0)} сом)`);
   }
   if (users.length === 0) lines.push("Пока нет пользователей.");
 
@@ -5910,7 +5933,7 @@ async function handleAdminCallback(env, db, cq, a, b, c, lang) {
     await editMessage(env, chatId, messageId, lines.join("\n").trim(), ikb(rows));
   } else if (a === "balances") {
     await setState(db, userId, { step: "admin_balance_lookup", data: {} });
-    await editMessage(env, chatId, messageId, "Введите Telegram ID пользователя:", ikb([[btn("⬅️", "admin:home")]]));
+    await editMessage(env, chatId, messageId, "Введите Telegram ID пользователя или гостевой код с сайта (например G-9557B218):", ikb([[btn("⬅️", "admin:home")]]));
   } else if (a === "baltopup") {
     const targetId = b;
     await setState(db, userId, { step: "admin_balance_topup", data: { targetId } });
@@ -6255,9 +6278,9 @@ async function handleAdminTextInput(env, db, msg, state, lang) {
   }
 
   if (state.step === "admin_balance_lookup") {
-    const targetId = text.trim();
-    if (!/^\d+$/.test(targetId)) {
-      await sendMessage(env, chatId, "Неверный Telegram ID. Отправьте число, например: 123456789");
+    const targetId = await resolveAdminTargetId(db, text);
+    if (!targetId) {
+      await sendMessage(env, chatId, "Не нашёл. Отправьте Telegram ID (например 123456789) или гостевой код с сайта (например G-9557B218).");
       return;
     }
     await clearState(db, userId);
@@ -8042,7 +8065,7 @@ async function maCreateOrder(env, db, tu, b, ctx) {
     const c = clean(b.contact).replace(/[\s()-]/g, "");
     if (!/^\+?\d{9,15}$/.test(c)) return { error: "bad_contact" };
     guestContact = c.startsWith("+") ? c : "+" + c;
-    b.useBalance = false;
+    // Гость тоже может платить с баланса (его пополняет админ вручную).
   }
 
   const getUsername = () => {
@@ -8177,6 +8200,13 @@ async function maCreateOrder(env, db, tu, b, ctx) {
     const tail = (async () => {
       try {
         const buyerLang = fresh.lang || "ru";
+        if (order.guest && order.contact) {
+          try {
+            await sendMessage(env, env.ADMIN_ID, `🌐 Гостевой заказ №${order.orderNumber} оплачен с баланса (без Telegram)\nГость ID: ${guestCode(order.userId)}\nWhatsApp: ${order.contact}\nТовар: ${order.itemName}${Object.keys(order.uidData || {}).length ? "\n" + Object.entries(order.uidData).map(([k, v]) => `${k}: ${v}`).join("\n") : ""}\nСумма: ${fmtSom(order.total)} сом`);
+          } catch (e) {
+            console.log("guest admin notify error", String(e));
+          }
+        }
         try {
           const procRes = await sendMessage(env, userId, `${t(buyerLang, "order_created", order.orderNumber)}\n${t(buyerLang, "processing")}`, backHomeKeyboard(buyerLang));
           if (procRes && procRes.ok && procRes.result) {
