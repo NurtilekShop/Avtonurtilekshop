@@ -6026,12 +6026,12 @@ async function handleAdminCallback(env, db, cq, a, b, c, lang) {
       topup.status = "confirmed";
       await putJSON(db, `topup:${topupId}`, topup);
       await walletTopUpCredit(db, topup.userId, topup.amount, "admin_confirmed");
-      await sendMessage(env, topup.userId, `✅ ${t(targetLang, "wallet_topup")}: +${topup.amount} ${t(targetLang, "kg_som")}`);
-      await editMessage(env, chatId, messageId, `✅ Подтверждено: ${topup.amount} сом для ${topup.userId}`, null);
+      if (!String(topup.userId).startsWith("g_")) await sendMessage(env, topup.userId, `✅ ${t(targetLang, "wallet_topup")}: +${topup.amount} ${t(targetLang, "kg_som")}`);
+      await editMessage(env, chatId, messageId, `✅ Подтверждено: ${topup.amount} сом для ${String(topup.userId).startsWith("g_") ? "гостя " + guestCode(topup.userId) : topup.userId}`, null);
     } else {
       topup.status = "rejected";
       await putJSON(db, `topup:${topupId}`, topup);
-      await sendMessage(env, topup.userId, `❌ Заявка на пополнение отклонена.`);
+      if (!String(topup.userId).startsWith("g_")) await sendMessage(env, topup.userId, `❌ Заявка на пополнение отклонена.`);
       await editMessage(env, chatId, messageId, `❌ Отклонено: заявка ${topupId}`, null);
     }
   } else if (a === "orderpayok") {
@@ -7859,12 +7859,14 @@ async function routePaymentWebhook(env, db, request, ctx) {
 
   const user = await getUser(db, topup.userId);
   const lang = user.lang || "ru";
-  await sendMessage(
-    env,
-    topup.userId,
-    `✅ ${t(lang, "wallet_topup")}: +${topup.amount} ${t(lang, "kg_som")}`,
-    backHomeKeyboard(lang)
-  );
+  if (!String(topup.userId).startsWith("g_")) {
+    await sendMessage(
+      env,
+      topup.userId,
+      `✅ ${t(lang, "wallet_topup")}: +${topup.amount} ${t(lang, "kg_som")}`,
+      backHomeKeyboard(lang)
+    );
+  }
 
   return new Response("ok", { status: 200 });
 }
@@ -8280,7 +8282,7 @@ async function handleMiniApi(env, db, request, ctx) {
       }
     }
     if (!tu) return maJson({ error: "auth" }, 401);
-    if (tu.guest && (path === "/api/topup" || path.startsWith("/api/admin/"))) return maJson({ error: "auth" }, 403);
+    if (tu.guest && path.startsWith("/api/admin/")) return maJson({ error: "auth" }, 403); // пополнение через Finik гостям разрешено
     if (tu.web && path.startsWith("/api/admin/")) return maJson({ error: "auth" }, 403); // админка только из Telegram
     const clean = (s) => String(s == null ? "" : s).trim();
     const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
@@ -8486,7 +8488,7 @@ async function handleMiniApi(env, db, request, ctx) {
         payment = await createFinikPayment(env, {
           amount,
           paymentId: topupId,
-          redirectUrl: tu.web && env.APP_BASE_URL ? `${String(env.APP_BASE_URL).replace(/\/$/, "")}/app` : botName ? `https://t.me/${botName}` : env.APP_BASE_URL,
+          redirectUrl: (tu.web || tu.guest) && env.APP_BASE_URL ? `${String(env.APP_BASE_URL).replace(/\/$/, "")}/app` : botName ? `https://t.me/${botName}` : env.APP_BASE_URL,
           description: `DonPley top-up ${topupId}`,
           lang,
         });
@@ -8499,7 +8501,7 @@ async function handleMiniApi(env, db, request, ctx) {
         await sendMessage(
           env,
           env.ADMIN_ID,
-          `🧾 Новое пополнение из мини-аппа (ожидает оплаты)\nID: ${topupId}\nUser: ${tu.id} (@${u.username || tu.username || "-"})\nСумма: ${amount} сом`,
+          `🧾 Новое пополнение из мини-аппа (ожидает оплаты)\nID: ${topupId}\nUser: ${tu.guest ? "🌐 гость " + guestCode(tu.id) : tu.id + " (@" + (u.username || tu.username || "-") + ")"}\nСумма: ${amount} сом`,
           ikb([[btn("✅ Зачислить", `admin:topupok:${topupId}`), btn("❌ Отклонить", `admin:topupno:${topupId}`)]])
         );
       } catch (e) {
