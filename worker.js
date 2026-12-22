@@ -1492,12 +1492,22 @@ async function addWalletHistory(db, userId, entry) {
   await putJSON(db, key, list);
 }
 
+const WALLET_BUSY = new Set();
 async function walletReserve(db, user, amount) {
   amount = round2(amount);
-  if (round2(user.balance) < amount) return false;
-  user.balance = round2(user.balance - amount);
-  await saveUser(db, user);
-  return true;
+  const key = String(user.id);
+  if (!(amount > 0) || WALLET_BUSY.has(key)) return false;
+  WALLET_BUSY.add(key);
+  try {
+    const fresh = await getUser(db, user.id);
+    if (round2(fresh.balance) < amount) return false;
+    fresh.balance = round2(fresh.balance - amount);
+    await saveUser(db, fresh);
+    user.balance = fresh.balance;
+    return true;
+  } finally {
+    WALLET_BUSY.delete(key);
+  }
 }
 
 async function walletRelease(db, userId, amount, reason) {
@@ -7510,7 +7520,7 @@ async function routeEpinbyWebhook(env, db, request, ctx) {
     valid = diff === 0;
   }
   if (!valid) {
-    await logEvent(db, "webhook", "Epinby вебхук отклонён: неверная подпись (или нет секрета)");
+    if (allow("badhook", 3)) await logEvent(db, "webhook", "Epinby вебхук отклонён: неверная подпись (или нет секрета)");
     return new Response("invalid signature", { status: 401 });
   }
   let event;
@@ -7633,7 +7643,67 @@ function adminProvItemView(catKey, itemId) {
 
 /* ================= ROUTE HANDLERS ================= */
 
-async function routeTelegramWebhook(env, db, request) {
+/* ================= ЗАЩИТА ================= */
+
+const RL = new Map();
+/* Не больше max событий за windowMs (счётчик в памяти экземпляра воркера, KV не расходуется). */
+function allow(key, max, windowMs = 60000) {
+  const now = Date.now();
+  let e = RL.get(key);
+  if (!e || now >= e.until) {
+    if (RL.size > 5000) {
+      for (const [k, v] of RL) if (now >= v.until) RL.delete(k);
+      if (RL.size > 5000) RL.clear();
+    }
+    e = { n: 0, until: now + windowMs };
+    RL.set(key, e);
+  }
+  return ++e.n <= max;
+}
+
+const API_LIMITS = {
+  "/api/order": 15, "/api/topup": 10, "/api/gift-claim": 10, "/api/gift-check": 20,
+  "/api/check-promo": 20, "/api/check-id": 30, "/api/review": 10, "/api/weblogin/start": 10,
+};
+
+/* Лимиты по IP и размеру запроса. Пороги с запасом: у мобильных операторов один IP на многих. */
+function apiGuard(request, path) {
+  if (request.method === "OPTIONS") return null;
+  const ip = request.headers.get("CF-Connecting-IP") || "?";
+  const img = path === "/api/img";
+  let ok = allow(`${img ? "img" : "api"}:${ip}`, img ? 900 : 300);
+  if (ok && API_LIMITS[path]) ok = allow(`${path}:${ip}`, API_LIMITS[path]);
+  if (!ok) return maJson({ error: "too_many" }, 429);
+  if (Number(request.headers.get("Content-Length") || 0) > 600000) return maJson({ error: "too_large" }, 413);
+  return null;
+}
+
+/* Секрет вебхука Telegram выводится из токена бота: новых переменных не нужно. */
+async function tgWebhookSecret(env) {
+  return donixHmacHex(String(env.BOT_TOKEN), "telegram-webhook");
+}
+
+/* Перерегистрирует ТОТ ЖЕ адрес вебхука, но уже с секретом. */
+async function secureTelegramWebhook(env) {
+  if (!allow("setwebhook", 1)) return;
+  const info = await tgCall(env, "getWebhookInfo", {});
+  const hook = info && info.ok && info.result ? info.result : null;
+  if (!hook || !/\/webhook$/.test(hook.url || "")) return;
+  const r = await tgCall(env, "setWebhook", {
+    url: hook.url,
+    secret_token: await tgWebhookSecret(env),
+    max_connections: hook.max_connections || 40,
+  });
+  console.log("secure webhook:", r && r.ok);
+}
+
+async function routeTelegramWebhook(env, db, request, ctx) {
+  const got = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
+  if (!env.BOT_TOKEN || got !== (await tgWebhookSecret(env))) {
+    // Первый запрос после обновления придёт без секрета: включаем его, Telegram повторит доставку.
+    if (env.BOT_TOKEN) ctx.waitUntil(secureTelegramWebhook(env).catch((e) => console.log("secure webhook error", String(e))));
+    return new Response("unauthorized", { status: 401 });
+  }
   let update;
   try {
     update = await request.json();
@@ -7667,7 +7737,7 @@ async function routeDonixWebhook(env, db, request) {
   const verification = await verifyDonixSignature(env, request, rawBody);
   if (!verification.ok) {
     console.log("donix-webhook: REJECTED —", verification.reason);
-    await logEvent(db, "webhook", `Donix вебхук отклонён: ${verification.reason}`);
+    if (allow("badhook", 3)) await logEvent(db, "webhook", `Donix вебхук отклонён: ${verification.reason}`);
     return new Response("invalid signature", { status: 401 });
   }
 
@@ -7762,7 +7832,7 @@ async function routePaymentWebhook(env, db, request, ctx) {
 
   const isValid = await verifyFinikWebhookSignature(env, request, rawBody, url);
   if (!isValid) {
-    await logEvent(db, "webhook", "Finik вебхук отклонён: неверная подпись");
+    if (allow("badhook", 3)) await logEvent(db, "webhook", "Finik вебхук отклонён: неверная подпись");
     return new Response("invalid signature", { status: 401 });
   }
 
@@ -8668,6 +8738,8 @@ export default {
     }
 
     if (url.pathname.startsWith("/api/")) {
+      const blocked = apiGuard(request, url.pathname);
+      if (blocked) return blocked;
       return handleMiniApi(env, db, request, ctx);
     }
 
@@ -8676,7 +8748,7 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/webhook") {
-      return routeTelegramWebhook(env, db, request);
+      return routeTelegramWebhook(env, db, request, ctx);
     }
 
     if (request.method === "POST" && url.pathname === "/donix-webhook") {
@@ -8706,6 +8778,11 @@ export default {
           await loadProviderOverrides(env.DB);
         } catch (e) {
           console.log("loadProviderOverrides error", String(e));
+        }
+        try {
+          await secureTelegramWebhook(env);
+        } catch (e) {
+          console.log("secureTelegramWebhook error", String(e));
         }
         try {
           await retryStuckPaidOrders(env, env.DB);
