@@ -576,7 +576,7 @@ const CATALOG = {
     name: "Telegram Stars",
     inputType: "tg_username",
     donixCategory: "tgstars",
-    pricePerStar: 1.46,
+    pricePerStar: 1.45,
     min: 50,
     max: 5000,
     quick: [50, 100, 250, 500, 1000, 2500], // быстрые кнопки; своё количество вводится текстом
@@ -2278,7 +2278,7 @@ function starsQuickKeyboard(lang) {
 /* Создаёт заказ на Stars (кнопка или введённое число) и показывает итог. */
 async function createStarsOrder(env, db, lang, chatId, userId, username, amount) {
   const pricePerStar = await getEffectiveStarsPricePerStar(db);
-  const price = round2(amount * pricePerStar);
+  const price = Math.round(amount * pricePerStar);
   const uidData = { Username: username, Stars: amount };
   const stateData = { catKey: "tg_stars", itemId: `stars_${amount}`, itemName: `${amount} ⭐ Stars`, price };
   const prompt = await buildOrderConfirmPrompt(env, db, lang, userId, stateData, uidData);
@@ -2565,7 +2565,7 @@ async function starsPriceInfo(db, lang) {
   const cat = CATALOG.tg_stars;
   const samples = [50, 100, 500, 1000, 2500]
     .filter((n) => n >= cat.min && n <= cat.max)
-    .map((n) => `⭐ ${n} = ${fmtSom(round2(n * rate))} ${t(lang, "kg_som")}`);
+    .map((n) => `⭐ ${n} = ${fmtSom(Math.round(n * rate))} ${t(lang, "kg_som")}`);
   return [t(lang, "stars_rate_line", fmtSom(rate)), ...samples].join("\n");
 }
 
