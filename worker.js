@@ -8376,6 +8376,17 @@ async function handleMiniApi(env, db, request, ctx) {
       });
     }
 
+    if (path === "/api/history") {
+      const wallet = (await getJSON(db, await walletHistoryKey(tu.id), [])) || [];
+      const manual = (await getJSON(db, kvKeyBalanceHistory(tu.id), [])) || [];
+      const u = await getUser(db, tu.id);
+      const list = [
+        ...wallet.map((h) => ({ type: h.type, amount: h.amount, at: h.at, no: h.orderNumber || (String(h.reason || "").split(":")[1] || "") })),
+        ...manual.map((h) => ({ type: h.type === "deduct" ? "deduct" : "topup", amount: h.amount, at: h.at })),
+      ].sort((x, y) => String(y.at).localeCompare(String(x.at)));
+      return maJson({ bal: fmtSom(u.balance || 0), list });
+    }
+
     if (path === "/api/orders") {
       const ids = ((await getJSON(db, kvKeyUserOrders(tu.id), [])) || []).slice(0, 30);
       let list = (await Promise.all(ids.map((id) => getOrder(db, id)))).filter((o) => o && o.status !== "cancelled");
