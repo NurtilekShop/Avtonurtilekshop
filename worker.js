@@ -130,7 +130,6 @@ const T = {
     btn_freefire: "🔥 Free Fire",
     btn_pubg: "🔫 PUBG Mobile",
     btn_mlbb: "⚔️ Mobile Legends",
-    btn_codm: "🎯 Call of Duty Mobile",
     btn_genshin: "✨ Genshin Impact",
     btn_roblox: "🔲 Roblox",
     btn_mvp_test: "🧪 MVP тест",
@@ -179,9 +178,7 @@ const T = {
     prices_title: "💰 Цены:",
     enter_uid_ff: "Введите UID Free Fire:",
     enter_uid_pubg: "Введите PUBG ID:",
-    enter_uid_codm: "Введите ID Call of Duty Mobile (регион Казахстан):",
     enter_uid_genshin: "Введите UID Genshin Impact:",
-    codm_invalid_id: "❌ ID не найден.\n\nЛибо вы неверно ввели ID, либо это не регион Казахстан.\nПроверьте и попробуйте ещё раз.",
     enter_player_id_mlbb: "Введите Player ID:",
     enter_server_id_mlbb: "Введите Server ID:",
     enter_username_tg: "Введите @username:",
@@ -259,7 +256,6 @@ const T = {
     btn_freefire: "🔥 Free Fire",
     btn_pubg: "🔫 PUBG Mobile",
     btn_mlbb: "⚔️ Mobile Legends",
-    btn_codm: "🎯 Call of Duty Mobile",
     btn_genshin: "✨ Genshin Impact",
     btn_roblox: "🔲 Roblox",
     btn_mvp_test: "🧪 MVP тест",
@@ -308,9 +304,7 @@ const T = {
     prices_title: "💰 Баалар:",
     enter_uid_ff: "Free Fire UID киргизиңиз:",
     enter_uid_pubg: "PUBG ID киргизиңиз:",
-    enter_uid_codm: "Call of Duty Mobile ID киргизиңиз (Казахстан региону):",
     enter_uid_genshin: "Genshin Impact UID киргизиңиз:",
-    codm_invalid_id: "❌ ID табылган жок.\n\nЖаңылыш ID киргизген окшойсуз, же бул Казахстан региону эмес.\nТекшерип, кайра аракет кылыңыз.",
     enter_player_id_mlbb: "Player ID киргизиңиз:",
     enter_server_id_mlbb: "Server ID киргизиңиз:",
     enter_username_tg: "@username киргизиңиз:",
@@ -564,19 +558,6 @@ const CATALOG = {
       { id: "ml_e2762", name: "7740+1548 Diamonds", price: 11659, provider: "epinby", epinbyProductId: 2762, epinbyName: "7740 + 1548 Diamonds", fixed: true },
     ],
   },
-  codm: {
-    name: "Call of Duty Mobile",
-    inputType: "codm_id",
-    donixCategory: "codm",
-    invalidKey: "codm_invalid_id",
-    items: [
-      { id: "codm_88", name: "80 + 8 CP", price: 130, sku: "codm-88-cp" },
-      { id: "codm_460", name: "400 + 60 CP", price: 572, sku: "codm-460-cp" },
-      { id: "codm_960", name: "800 + 160 CP", price: 1199, sku: "codm-960-cp" },
-      { id: "codm_2600", name: "2000 + 600 CP", price: 2770, sku: "codm-2600-cp" },
-      { id: "codm_5400", name: "4000 + 1400 CP", price: 5410, sku: "codm-5400-cp" },
-    ],
-  },
   genshin: {
     name: "Genshin Impact",
     inputType: "genshin_id",
@@ -595,7 +576,7 @@ const CATALOG = {
     name: "Telegram Stars",
     inputType: "tg_username",
     donixCategory: "tgstars",
-    pricePerStar: 1.7,
+    pricePerStar: 1.46,
     min: 50,
     max: 5000,
     quick: [50, 100, 250, 500, 1000, 2500], // быстрые кнопки; своё количество вводится текстом
@@ -1267,7 +1248,6 @@ const DONIX_GAME_KEYWORDS = {
   freefire: ["free fire", "freefire"],
   pubg: ["pubg"],
   mlbb: ["mobile legends", "mobile legend", "mlbb"],
-  codm: ["call of duty", "codm", "cod mobile"],
   genshin: ["genshin", "геншин"],
   tgstars: ["star", "звезд"],
   tgpremium: ["premium", "премиум"],
@@ -2181,7 +2161,6 @@ async function gamesMenuKeyboard(db, lang) {
     lbtn(t(lang, "btn_freefire"), "cat:freefire", "freefire"),
     lbtn(t(lang, "btn_pubg"), "menu:pubg", "pubg"),
     btn(t(lang, "btn_mlbb"), "cat:mlbb"),
-    btn(t(lang, "btn_codm"), "cat:codm"),
     lbtn(t(lang, "btn_genshin"), "cat:genshin", "genshin"),
   ];
   if (rbxOn) items.push(lbtn(t(lang, "btn_roblox"), "cat:roblox", "roblox"));
@@ -2446,7 +2425,7 @@ async function cartText(db, lang, catKey, cart) {
   if (warnItem) {
     return [t(lang, "choose_product"), "", warnItem.name, warnItem.popup, `Цена: ${fmtSom(warnItem.price)} сом`, PASS_WARNING].join("\n");
   }
-  const catIntro = CATALOG[catKey] && CATALOG[catKey].intro;
+  const catIntro = CATALOG[catKey] && CATALOG[catKey]?.intro;
   return [catIntro || t(lang, "choose_product"), "", t(lang, "cart_title"), "", summary].join("\n");
 }
 
@@ -3326,7 +3305,7 @@ async function postPurchaseToReviewsChat(env, db, order) {
     const first = await idempotentOnce(db, "reviewpost", order.internalId);
     if (!first) return;
 
-    const cat = CATALOG[order.category];
+    const cat = (CATALOG[order.category] || { items: [] });
     const game = order.category === "roblox" ? "Roblox" : cat ? cat.name : order.category;
     const d = order.uidData || {};
     const isTelegram = order.category === "tg_stars" || order.category === "tg_premium";
@@ -3456,7 +3435,7 @@ async function processManualOrder(env, db, order, lang, chatId) {
 /* Сообщение админу с рабочими кнопками «Оплачено / Выполнено / Отменено». */
 async function notifyAdminManualOrder(env, db, order, stateLine) {
   const buyer = await getUser(db, order.userId);
-  const cat = CATALOG[order.category];
+  const cat = (CATALOG[order.category] || { items: [] });
   const data = Object.entries(order.uidData || {}).map(([k, v]) => `${escHtml(k)}: <b>${escHtml(v)}</b>`).join("\n");
   const who = `<a href="tg://user?id=${order.userId}">${escHtml(buyer.username ? "@" + buyer.username : String(order.userId))}</a> (ID ${order.userId})`;
   const text = [
@@ -4979,7 +4958,6 @@ const CATALOG_LABELS = {
   pubg_packs: "PUBG — Наборы",
   pubg_weekly: "PUBG — Еженедельно",
   mlbb: "Mobile Legends",
-  codm: "Call of Duty Mobile",
   genshin: "Genshin Impact",
   tg_stars: "Telegram Stars",
   tg_premium: "Telegram Premium",
@@ -5573,7 +5551,7 @@ async function handleAdminCallback(env, db, cq, a, b, c, lang) {
     );
   } else if (a === "pricecat") {
     const catKey = b;
-    if (!CATALOG[catKey] || CATALOG[catKey].items.length === 0) {
+    if (!CATALOG[catKey] || CATALOG[catKey]?.items.length === 0) {
       await answerCallback(env, cq.id, t(lang, "invalid_input"), true);
       return;
     }
@@ -6609,7 +6587,7 @@ function orderProvider(order) {
 function catalogOrderProvider(order) {
   if (order && order.category === "tg_stars") return STARS_PROV === "epinby" ? "epinby" : "donix";
   const firstId = order && order.items && order.items[0] ? order.items[0].itemId : order && order.itemId;
-  const cat0 = order && CATALOG[order.category];
+  const cat0 = order && (CATALOG[order.category] || { items: [] });
   return itemProvider(findItemBase(order && order.category, firstId) || (cat0 && cat0.steam ? cat0.items[0] : null));
 }
 
@@ -6815,11 +6793,11 @@ async function processMvpOrderInner(env, db, order, lang, chatId, isRetry) {
   };
 
   const line0 = order.items && order.items[0] ? order.items[0] : null;
-  const item = findItemBase(order.category, line0 ? line0.itemId : order.itemId) || (CATALOG[order.category] && CATALOG[order.category].steam ? CATALOG[order.category].items[0] : null);
+  const item = findItemBase(order.category, line0 ? line0.itemId : order.itemId) || ((CATALOG[order.category] || { items: [] }) && (CATALOG[order.category] || { items: [] }).steam ? (CATALOG[order.category] || { items: [] }).items[0] : null);
   const productId = item ? await getMvpProductId(db, item) : null;
   const playerId = donixUidFromData(order.uidData);
   if (!productId) return failOrder(`нет providerProductId для ${order.itemId}. Используйте /setmvp ${order.itemId} PRODUCT_ID`);
-  const noInput = !!(CATALOG[order.category] && CATALOG[order.category].noInput);
+  const noInput = !!((CATALOG[order.category] || { items: [] }) && (CATALOG[order.category] || { items: [] }).noInput);
   if (!playerId && !noInput) return failOrder("не найден ID игрока в заказе");
   if (order.category === "steam" && !(Number(order.steamAmount) > 0)) return failOrder("не указана сумма Steam");
   // В первой версии MVP-товары продаются по 1 шт. (один заказ MVP на один заказ в боте).
@@ -6907,7 +6885,7 @@ async function sendGiftCodeReceipt(env, userId, lang, order) {
 
 /* Поля заказа для MVP. Для Steam дополнительно передаётся сумма в долларах. */
 function mvpOrderFields(order, playerId) {
-  const cat = CATALOG[order.category];
+  const cat = (CATALOG[order.category] || { items: [] });
   if (cat && cat.noInput) return {}; // Discord: полей нет
   const fields = { player_id: playerId };
   if (order.category === "steam") fields.amount = steamAmountText(order.steamAmount); // MVP: все значения — строки
@@ -6942,7 +6920,7 @@ async function handleMvpFinalStatus(env, db, internalId, status, mvpOrder) {
   if (mvpOrder && mvpOrder.price && !order.providerCost) order.providerCost = mvpOrder.price;
 
   if (status === "completed") {
-    const catDef = CATALOG[order.category];
+    const catDef = (CATALOG[order.category] || { items: [] });
     if (catDef && catDef.giftcard && !(order.giftCodes && order.giftCodes.length)) {
       // Код лежит только в GET /orders/{number}; пока не получили — заказ остаётся «processing», cron повторит.
       const gr = order.mvpOrderNumber ? await mvpGetOrder(env, order.mvpOrderNumber) : null;
