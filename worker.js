@@ -8864,6 +8864,19 @@ export default {
     APP_URL = env.APP_BASE_URL ? `${String(env.APP_BASE_URL).replace(/\/+$/, "")}/app` : null;
     await loadProviderOverrides(db);
 
+    // SEO: карта сайта и robots.txt для Google
+    if ((request.method === "GET" || request.method === "HEAD") && url.pathname === "/sitemap.xml") {
+      const xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://donpley.top/</loc></url></urlset>';
+      return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8" } });
+    }
+    if ((request.method === "GET" || request.method === "HEAD") && url.pathname === "/robots.txt") {
+      return new Response("User-agent: *\nAllow: /\nDisallow: /api/\nAllow: /api/img\nAllow: /api/state\n\nSitemap: https://donpley.top/sitemap.xml\n", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    }
+    if (request.method === "GET" && url.pathname === "/") {
+      const page = APP_HTML.replace("<title>DonPley</title>", '<title>DonPley (Донплей) — донаты в игры</title><meta name="description" content="DonPley (Донплей) — сервис донатов в игры.">');
+      return new Response(page, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" } });
+    }
+
     if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/app" || url.pathname === "/app/")) {
       return new Response(APP_HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" } });
     }
