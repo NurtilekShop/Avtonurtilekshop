@@ -2639,6 +2639,15 @@ async function handleCallbackQuery(env, db, cq) {
       await db.delete(`wl:${token}`);
       if (a === "ok") {
         const name = String(cq.from.first_name || cq.from.username || "Покупатель").slice(0, 30);
+        // Если на сайте вошли через Google, эта же кнопка привязывает Google к Telegram.
+        const prev = await getJSON(db, `weblink:${gid}`);
+        if (prev && prev.g && String(prev.id).startsWith("g_")) {
+          const problem = await linkGoogle(db, prev.g, userId);
+          if (problem) {
+            await editMessage(env, chatId, messageId, `⚠️ ${problem}`);
+            return answerCallback(env, cq.id);
+          }
+        }
         await db.put(`weblink:${gid}`, JSON.stringify({ id: String(userId), name }), { expirationTtl: 90 * 24 * 60 * 60 });
         await logEvent(db, "settings", `вход на сайт через бота: пользователь ${userId}`);
         await editMessage(env, chatId, messageId, "✅ Готово! Вы вошли на сайт. Вернитесь на страницу магазина: баланс и заказы теперь в вашем аккаунте.");
@@ -7641,7 +7650,7 @@ function allow(key, max, windowMs = 60000) {
 
 const API_LIMITS = {
   "/api/order": 15, "/api/topup": 10, "/api/gift-claim": 10, "/api/gift-check": 20,
-  "/api/check-promo": 20, "/api/check-id": 30, "/api/review": 10, "/api/weblogin/start": 10,
+  "/api/check-promo": 20, "/api/check-id": 30, "/api/review": 10, "/api/weblogin/start": 10, "/api/google/login": 20,
 };
 
 /* Лимиты по IP и размеру запроса. Пороги с запасом: у мобильных операторов один IP на многих. */
@@ -8284,7 +8293,7 @@ async function maCreateOrder(env, db, tu, b, ctx) {
     payment = await createFinikPayment(env, {
       amount: round2(order.total),
       paymentId: order.internalId,
-      redirectUrl: (tu.guest || tu.web) && env.APP_BASE_URL ? `${String(env.APP_BASE_URL).replace(/\/$/, "")}/app#orders` : botName ? `https://t.me/${botName}` : env.APP_BASE_URL,
+      redirectUrl: tu.guest || tu.web ? `${tu.origin}/app#orders` : botName ? `https://t.me/${botName}` : env.APP_BASE_URL,
       description: `DonPley order ${order.orderNumber}`,
       lang,
     });
@@ -8300,13 +8309,109 @@ async function maCreateOrder(env, db, tu, b, ctx) {
   return { order, paymentUrl: payment.paymentUrl };
 }
 
+/* ================= ВХОД ЧЕРЕЗ GOOGLE ================= */
+/* gacc:<uid> — к какому аккаунту магазина привязан Google; tgacc:<tgId> — какой Google у Telegram-аккаунта. */
+const WEB_TTL = 90 * 24 * 60 * 60;
+let GOOGLE_KEYS = null;
+let GOOGLE_KEYS_AT = 0;
+
+function b64uBytes(s) {
+  const b = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(b, (c) => c.charCodeAt(0));
+}
+const b64uJson = (s) => JSON.parse(new TextDecoder().decode(b64uBytes(s)));
+
+async function verifyGoogleToken(env, token) {
+  try {
+    const [h, p, sig] = String(token || "").split(".");
+    const head = b64uJson(h);
+    const claims = b64uJson(p);
+    if (head.alg !== "RS256") return null;
+    if (!GOOGLE_KEYS || Date.now() - GOOGLE_KEYS_AT > 3600000 || !GOOGLE_KEYS.some((k) => k.kid === head.kid)) {
+      const r = await fetch("https://www.googleapis.com/oauth2/v3/certs");
+      GOOGLE_KEYS = (await r.json()).keys;
+      GOOGLE_KEYS_AT = Date.now();
+    }
+    const jwk = GOOGLE_KEYS.find((k) => k.kid === head.kid);
+    if (!jwk) return null;
+    const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64uBytes(sig), new TextEncoder().encode(`${h}.${p}`));
+    if (!ok) return null;
+    if (claims.aud !== env.GOOGLE_CLIENT_ID) return null;
+    if (claims.iss !== "https://accounts.google.com" && claims.iss !== "accounts.google.com") return null;
+    if (!claims.sub || !(Number(claims.exp) * 1000 > Date.now())) return null;
+    return claims;
+  } catch (e) {
+    console.log("google token error", String(e));
+    return null;
+  }
+}
+
+async function googleUid(sub) {
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`google:${sub}`)));
+  return [...d].slice(0, 16).map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+async function accountSummary(db, id) {
+  const u = await getJSON(db, kvKeyUser(id));
+  const orders = (await getJSON(db, kvKeyUserOrders(id), [])) || [];
+  return { u, orders, empty: !orders.length && !(u && (u.balance || u.spent)) };
+}
+
+/* Привязка Google к Telegram-аккаунту. Возвращает текст ошибки или null. */
+async function linkGoogle(db, uid, tgId) {
+  tgId = String(tgId);
+  const cur = await db.get(`gacc:${uid}`);
+  if (cur === tgId) return null;
+  if (cur && !cur.startsWith("g_")) return "Этот Google уже привязан к другому Telegram. Напишите в поддержку.";
+  const other = await db.get(`tgacc:${tgId}`);
+  if (other && other !== uid) return "К этому Telegram уже привязан другой Google. Напишите в поддержку.";
+  if (cur) {
+    const from = await accountSummary(db, cur);
+    if (!from.empty) {
+      const to = await accountSummary(db, tgId);
+      if (!to.empty) return "В обоих аккаунтах есть заказы или баланс. Чтобы объединить их, напишите в поддержку.";
+      const orders = await Promise.all(from.orders.map((id) => getOrder(db, id)));
+      if (orders.some((o) => o && ["pending_payment", "paid", "processing"].includes(o.status)))
+        return "Есть незавершённый заказ. Дождитесь его выполнения и привяжите снова.";
+      const topups = await db.list({ prefix: "topup:" });
+      for (const k of topups.keys) {
+        const t = await getJSON(db, k.name);
+        if (t && t.userId === cur && t.status === "pending" && Date.now() - new Date(t.createdAt).getTime() < 86400000)
+          return "Есть незавершённое пополнение. Оплатите его или попробуйте привязать через сутки.";
+      }
+      for (const o of orders) {
+        if (!o) continue;
+        o.userId = tgId;
+        o.guest = false;
+        await saveOrder(db, o);
+      }
+      await putJSON(db, kvKeyUserOrders(tgId), from.orders);
+      for (const key of [await walletHistoryKey(cur), kvKeyBalanceHistory(cur)]) {
+        const list = await getJSON(db, key);
+        if (list) await putJSON(db, key.replace(cur, tgId), list);
+        await db.delete(key);
+      }
+      const target = await getUser(db, tgId);
+      target.balance = (from.u && from.u.balance) || 0;
+      target.spent = (from.u && from.u.spent) || 0;
+      await saveUser(db, target);
+      await saveUser(db, { ...from.u, balance: 0, spent: 0 });
+      await db.delete(kvKeyUserOrders(cur));
+    }
+  }
+  await db.put(`gacc:${uid}`, tgId);
+  await db.put(`tgacc:${tgId}`, uid);
+  return null;
+}
+
 async function handleMiniApi(env, db, request, ctx) {
   const url = new URL(request.url);
   const path = url.pathname;
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: MA_CORS });
   try {
     if (path === "/api/img" && request.method === "GET") return await maServeImg(db, url);
-    if (path === "/api/state" && request.method === "GET") return maJson(await maState(db));
+    if (path === "/api/state" && request.method === "GET") return maJson({ ...(await maState(db)), googleClientId: env.GOOGLE_CLIENT_ID || "" });
 
     let tu = await maAuth(env, request);
     if (!tu) {
@@ -8319,9 +8424,18 @@ async function handleMiniApi(env, db, request, ctx) {
         if (linkRaw) {
           try {
             const link = JSON.parse(linkRaw);
+            if (link && link.g && String(link.id).startsWith("g_")) {
+              // Google могли уже привязать к Telegram с другого устройства.
+              link.id = (await db.get(`gacc:${link.g}`)) || link.id;
+            }
             if (link && link.id) {
               const lu = await getUser(db, link.id);
-              tu = { id: String(link.id), first_name: link.name || lu.username || "Покупатель", username: lu.username || undefined, web: true };
+              if (String(link.id).startsWith("g_")) {
+                // Только Google: права как у гостя (без Telegram), но аккаунт постоянный.
+                tu = { id: String(link.id), first_name: link.name || "Покупатель", guest: true, google: true };
+              } else {
+                tu = { id: String(link.id), first_name: link.name || lu.username || "Покупатель", username: lu.username || undefined, web: true };
+              }
             }
           } catch (e) {
             console.log("weblink parse error", String(e));
@@ -8332,8 +8446,34 @@ async function handleMiniApi(env, db, request, ctx) {
     if (!tu) return maJson({ error: "auth" }, 401);
     if (tu.guest && path.startsWith("/api/admin/")) return maJson({ error: "auth" }, 403); // пополнение через Finik гостям разрешено
     if (tu.web && path.startsWith("/api/admin/")) return maJson({ error: "auth" }, 403); // админка только из Telegram
+    tu.origin = url.origin; // после оплаты возвращаем на тот адрес, с которого пришёл клиент
     const clean = (s) => String(s == null ? "" : s).trim();
     const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
+
+    if (path === "/api/google/login" && request.method === "POST") {
+      const gid = (request.headers.get("X-Guest-Id") || "").toLowerCase();
+      if (!env.GOOGLE_CLIENT_ID || !gid || !(tu.guest || tu.web)) return maJson({ error: "unavailable" }, 400);
+      const g = await verifyGoogleToken(env, body.credential);
+      if (!g) return maJson({ error: "Google не подтвердил вход. Попробуйте ещё раз." }, 401);
+      const uid = await googleUid(g.sub);
+      if (tu.web) {
+        const problem = await linkGoogle(db, uid, tu.id);
+        if (problem) return maJson({ error: problem }, 409);
+        await sendMessage(env, tu.id, "🔐 К вашему аккаунту DonPley привязан вход через Google. Если это были не вы, срочно напишите в поддержку.");
+        return maJson({ ok: true });
+      }
+      let account = await db.get(`gacc:${uid}`);
+      if (!account) {
+        // Первый вход: гостевые заказы и баланс этого браузера остаются за человеком.
+        account = tu.google ? "g_" + uid.replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-") : tu.id;
+        await db.put(`gacc:${uid}`, account);
+      }
+      const name = String(g.given_name || g.name || "Покупатель").slice(0, 30);
+      const newGid = crypto.randomUUID(); // новый ключ сессии после входа
+      await db.put(`weblink:${newGid}`, JSON.stringify({ id: account, name, g: uid }), { expirationTtl: WEB_TTL });
+      await db.delete(`weblink:${gid}`);
+      return maJson({ ok: true, gid: newGid });
+    }
 
     if (path === "/api/whoami") return maJson({ admin: !tu.web && isAdmin(env, tu.id) });
 
@@ -8344,12 +8484,12 @@ async function handleMiniApi(env, db, request, ctx) {
       if (!bot) return maJson({ error: "unavailable" }, 503);
       const bytes = crypto.getRandomValues(new Uint8Array(12));
       const token = [...bytes].map((x) => x.toString(16).padStart(2, "0")).join("");
-      await db.put(`wl:${token}`, String(tu.id).slice(2), { expirationTtl: 600 });
+      await db.put(`wl:${token}`, (request.headers.get("X-Guest-Id") || "").toLowerCase(), { expirationTtl: 600 });
       return maJson({ url: `https://t.me/${bot}?start=wl_${token}` });
     }
     if (path === "/api/weblogin/status") return maJson({ linked: !!tu.web });
     if (path === "/api/weblogin/logout" && request.method === "POST") {
-      if (tu.web) {
+      if (tu.web || tu.google) {
         const g = (request.headers.get("X-Guest-Id") || "").toLowerCase();
         if (g) await db.delete(`weblink:${g}`);
       }
@@ -8373,6 +8513,8 @@ async function handleMiniApi(env, db, request, ctx) {
         guest: !!tu.guest,
         gcode: tu.guest ? guestCode(tu.id) : "",
         web: !!tu.web,
+        google: !!tu.google,
+        hasGoogle: !!tu.google || (!tu.guest && !!(await db.get(`tgacc:${tu.id}`))),
       });
     }
 
@@ -8547,7 +8689,7 @@ async function handleMiniApi(env, db, request, ctx) {
         payment = await createFinikPayment(env, {
           amount,
           paymentId: topupId,
-          redirectUrl: (tu.web || tu.guest) && env.APP_BASE_URL ? `${String(env.APP_BASE_URL).replace(/\/$/, "")}/app` : botName ? `https://t.me/${botName}` : env.APP_BASE_URL,
+          redirectUrl: tu.web || tu.guest ? `${tu.origin}/app` : botName ? `https://t.me/${botName}` : env.APP_BASE_URL,
           description: `DonPley top-up ${topupId}`,
           lang,
         });
@@ -8722,7 +8864,7 @@ export default {
     APP_URL = env.APP_BASE_URL ? `${String(env.APP_BASE_URL).replace(/\/+$/, "")}/app` : null;
     await loadProviderOverrides(db);
 
-    if (request.method === "GET" && (url.pathname === "/app" || url.pathname === "/app/")) {
+    if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/app" || url.pathname === "/app/")) {
       return new Response(APP_HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" } });
     }
 
