@@ -17,7 +17,7 @@ const SEO_PAGES = {
   "free-fire": ["ff", "freefire", "Free Fire донат в Кыргызстане — алмазы за сомы", "Купить алмазы Free Fire (фри фаер) по ID: оплата в сомах через MBank, О!Деньги, Bakai24."],
   "pubg": ["pubg", "pubg_uc", "PUBG Mobile донат в Кыргызстане — UC за сомы", "Купить UC PUBG Mobile (пабг) по ID: оплата в сомах через MBank, О!Деньги, Bakai24."],
   "mobile-legends": ["ml", "mlbb", "Mobile Legends донат в Кыргызстане — алмазы за сомы", "Купить алмазы Mobile Legends (MLBB, мобайл легенд) по Player ID и Server ID."],
-  "roblox": ["rbu", "m_roblox", "Roblox донат в Кыргызстане — купить Robux за сомы", "Купить робуксы (Robux) по Username без пароля от аккаунта, оплата в сомах."],
+  "roblox": ["rb", "m_roblox", "Roblox донат в Кыргызстане — купить Robux за сомы", "Купить робуксы (Robux) по Username без пароля от аккаунта, оплата в сомах."],
   "telegram-stars": ["tg", "", "Telegram Stars донат в Кыргызстане — звёзды за сомы", "Купить Telegram Stars (телеграм звёзды) по @username, оплата в сомах."],
   "steam": ["st", "", "Steam донат в Кыргызстане — пополнение за сомы", "Пополнить кошелёк Steam (стим) по логину, оплата в сомах через MBank и О!Деньги."],
 };
@@ -1824,7 +1824,7 @@ async function getRobloxAvailable(db) {
 
 async function robloxShopView(db, lang) {
   const items = await getRobloxAvailable(db);
-  const back = btn(t(lang, "btn_back"), "menu:auto");
+  const back = btn(t(lang, "btn_back"), "cat:roblox");
   if (items.length === 0) {
     return {
       text: rbxT(
@@ -2190,14 +2190,13 @@ function mainMenuKeyboard(lang) {
 /* Roblox включён -> он встаёт рядом с Genshin, а Telegram уходит отдельной строкой внизу.
    Roblox выключен -> Telegram снова стоит рядом с Genshin (по два в ряд). */
 async function gamesMenuKeyboard(db, lang) {
-  const rbxOn = await isRobloxEnabled(db);
   const items = [
     lbtn(t(lang, "btn_freefire"), "cat:freefire", "freefire"),
     lbtn(t(lang, "btn_pubg"), "menu:pubg", "pubg"),
     btn(t(lang, "btn_mlbb"), "cat:mlbb"),
     lbtn(t(lang, "btn_genshin"), "cat:genshin", "genshin"),
   ];
-  if (rbxOn) items.push(lbtn(t(lang, "btn_roblox"), "cat:roblox", "roblox"));
+  items.push(lbtn(t(lang, "btn_roblox"), "cat:roblox", "roblox"));
   items.push(
     lbtn(t(lang, "btn_hsr"), "cat:hsr", "hsr"),
     btn(t(lang, "btn_arena"), "cat:arena"),
@@ -2231,7 +2230,6 @@ function manualMenuKeyboard() {
     [btn("🪆 Матрёшка RP", "cat:m_matryoshka"), btn("🏝 Oxide Survival", "cat:m_oxide")],
     [lbtn("🎵 TikTok", "cat:m_tiktok", "tiktok"), btn("⛏ Minecraft", "menu:mc")],
     [lbtn("🍎 Apple", "cat:m_apple", "apple"), lbtn("🎮 PlayStation", "cat:m_ps", "ps")],
-    [btn("🔲 Roblox", "cat:m_roblox")],
     [btn("⬅️ Назад", "menu:games"), btn("🏠 Главное меню", "menu:home")],
   ]);
 }
@@ -2396,6 +2394,7 @@ function tgMenuKeyboard(lang) {
 function categoryBackTarget(catKey) {
   if (catKey.startsWith("m_brawl_")) return "menu:brawl";
   if (catKey.startsWith("m_mc_")) return "menu:mc";
+  if (catKey === "m_roblox") return "cat:roblox";
   if (catKey.startsWith("m_")) return "menu:manual";
   return catKey.startsWith("pubg_") ? "menu:pubg" : catKey.startsWith("tg_") ? "menu:tg" : "menu:auto";
 }
@@ -2868,6 +2867,15 @@ async function handleCallbackQuery(env, db, cq) {
     }
 
     if (ns === "cat" && a === "roblox") {
+      await clearState(db, userId);
+      await editMessage(env, chatId, messageId, "🔲 <b>Roblox</b>\n\nКак получить Robux?", ikb([
+        [btn("👤 По юзернейму", "cat:m_roblox"), btn("🎟 Код", "cat:rbxcode")],
+        [btn(t(lang, "btn_back"), "menu:auto")],
+      ]));
+      return answerCallback(env, cq.id);
+    }
+
+    if (ns === "cat" && a === "rbxcode") {
       await clearState(db, userId);
       if (!(await isRobloxEnabled(db))) {
         await editMessage(env, chatId, messageId, t(lang, "service_unavailable"), ikb([[btn(t(lang, "btn_back"), "menu:auto")]]));
