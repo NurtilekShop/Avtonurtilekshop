@@ -983,6 +983,43 @@ async function isFreefireMaintenance(db) {
   if (v === "off") return false;
   return FREEFIRE_MAINTENANCE_DEFAULT;
 }
+/* Тех. работы: ключ "catKey" — вся игра, "catKey:itemId" — один пакет. */
+const SHOP_OFF_KEY = "config:shop_off";
+const TECH_TEXT = "⚙️ Пополнение временно недоступно по техническим причинам. Пожалуйста, попробуйте позже.";
+async function getShopOff(db) {
+  const v = await getJSON(db, SHOP_OFF_KEY, []);
+  return new Set(Array.isArray(v) ? v : []);
+}
+async function isOff(db, catKey, itemIds) {
+  const off = await getShopOff(db);
+  return off.has(catKey) || [].concat(itemIds || []).some((id) => off.has(`${catKey}:${id}`));
+}
+async function setShopOff(db, keys, isDisabled) {
+  const off = await getShopOff(db);
+  for (const k of keys) { if (isDisabled) off.add(k); else off.delete(k); }
+  await putJSON(db, SHOP_OFF_KEY, [...off]);
+}
+
+/* Экран админа в боте: выбор игры, затем пакеты. */
+async function offAdminView(db, catKey) {
+  const off = await getShopOff(db);
+  const mark = (k) => (off.has(k) ? "⛔" : "✅");
+  const extra = { roblox: "Roblox — коды", tg_stars: "Telegram Stars", steam: "Steam" };
+  if (!catKey) {
+    const keys = [...new Set([...Object.keys(CATALOG).filter((k) => (CATALOG[k].items || []).length && k !== "mvp_test"), ...Object.keys(extra)])];
+    const rows = twoPerRow(keys.map((k) => btn(`${off.has(k) ? "⛔" : [...off].some((x) => x.startsWith(k + ":")) ? "⚠️" : "✅"} ${extra[k] || CATALOG[k].name}`.slice(0, 40), `off:c:${k}`)));
+    rows.push([btn("⬅️ Назад", "off:back")]);
+    return { text: "🛠 Тех. работы\n\nВыберите игру.\n✅ работает · ⚠️ часть пакетов выключена · ⛔ выключена вся", keyboard: ikb(rows) };
+  }
+  let items = [];
+  if (catKey === "roblox") items = (await getRobloxProducts(db)).map((p) => ({ id: p.id, name: `${p.robux} Robux (код)` }));
+  else if (catKey !== "tg_stars" && catKey !== "steam" && CATALOG[catKey]) items = await getResolvedItems(db, catKey);
+  const rows = [[btn(off.has(catKey) ? "✅ Включить всю игру" : "⛔ Выключить всю игру", `off:t:${catKey}:*`)]];
+  rows.push(...twoPerRow(items.map((i) => btn(`${mark(`${catKey}:${i.id}`)} ${i.name}`, `off:t:${catKey}:${i.id}`))));
+  rows.push([btn("⬅️ К списку игр", "off:l")]);
+  return { text: `🛠 ${extra[catKey] || (CATALOG[catKey] && CATALOG[catKey].name) || catKey}\n\nНажмите на пакет, чтобы выключить или включить.${off.has(catKey) ? "\n\n⛔ Сейчас выключена вся игра." : ""}`, keyboard: ikb(rows) };
+}
+
 const MAINTENANCE_TEXT = {
   ru: "🛠 Сейчас идут технические работы.\nПожалуйста, попробуйте чуть позже.",
   kg: "🛠 Азыр техникалык иштер жүрүп жатат.\nСураныч, бир аздан кийин кайра аракет кылыңыз.",
@@ -2659,6 +2696,36 @@ async function handleCallbackQuery(env, db, cq) {
   const lang = user.lang || "ru";
 
   const [ns, a, b, c] = data.split(":");
+
+    if (ns === "off") {
+      if (!isAdmin(env, userId)) return answerCallback(env, cq.id, "⛔ Только для админа", true);
+      if (a === "back") {
+        await editMessage(env, chatId, messageId, t(lang, "admin_panel"), adminMainKeyboard());
+        return answerCallback(env, cq.id);
+      }
+      if (a === "t") {
+        const key = c === "*" ? b : `${b}:${c}`;
+        await setShopOff(db, [key], !(await getShopOff(db)).has(key));
+      }
+      const view = await offAdminView(db, a === "l" ? null : b);
+      await editMessage(env, chatId, messageId, view.text, view.keyboard);
+      return answerCallback(env, cq.id);
+    }
+
+    {
+      let blocked = false;
+      if (ns === "cat") blocked = await isOff(db, a === "rbxcode" ? "roblox" : a);
+      else if (ns === "cartadd") blocked = await isOff(db, a, b);
+      else if (ns === "cartnext") {
+        const cart = await getCart(db, userId);
+        blocked = await isOff(db, a, cart && cart.catKey === a ? Object.keys(cart.items).filter((k) => cart.items[k] > 0) : []);
+      } else if (ns === "rbx" && a === "buy") blocked = await isOff(db, "roblox", b);
+      else if (ns === "confirmorder") {
+        const o = await getOrder(db, a);
+        if (o && o.status === "pending_payment") blocked = await isOff(db, o.category, [o.itemId, ...(o.lines || []).map((l) => l.itemId)]);
+      }
+      if (blocked) return answerCallback(env, cq.id, TECH_TEXT, true);
+    }
 
   try {
     if (ns === "weblogin") {
@@ -4998,6 +5065,7 @@ function isAdmin(env, userId) {
 
 function adminMainKeyboard() {
   return ikb([
+    [btn("🛠 Тех. работы", "off:l")],
     [btn("📊 Статистика", "admin:stats"), btn("👥 Пользователи", "admin:users")],
     [btn("📦 Заказы", "admin:orders"), btn("💰 Кошельки", "admin:wallets")],
     [btn("💵 Балансы", "admin:balances"), btn("🧾 Пополнения", "admin:topups")],
@@ -8170,6 +8238,7 @@ async function maCreateOrder(env, db, tu, b, ctx) {
   const isRbx = catKey === "roblox";
   if (!cat && !isRbx) return { error: "bad_input" };
   if (cat && cat.manual) return { error: "bad_input" }; // ручные игры — только в боте
+  if (await isOff(db, catKey, clean(b.item))) return { error: "maintenance" };
   if (catKey === "mvp_test" && !(await isMvpTestEnabled(db))) return { error: "unavailable" };
   if (catKey === "freefire" && (await isFreefireMaintenance(db))) return { error: "maintenance" };
   if (catKey === "tg_stars" && STARS_TEMP_DISABLED) return { error: "unavailable" };
@@ -8471,7 +8540,7 @@ async function handleMiniApi(env, db, request, ctx) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: MA_CORS });
   try {
     if (path === "/api/img" && request.method === "GET") return await maServeImg(db, url);
-    if (path === "/api/state" && request.method === "GET") return maJson({ ...(await maState(db)), googleClientId: env.GOOGLE_CLIENT_ID || "" });
+    if (path === "/api/state" && request.method === "GET") return maJson({ ...(await maState(db)), off: [...(await getShopOff(db))], googleClientId: env.GOOGLE_CLIENT_ID || "" });
 
     let tu = await maAuth(env, request);
     if (!tu) {
@@ -8888,6 +8957,14 @@ async function handleMiniApi(env, db, request, ctx) {
         await putJSON(db, MA_HIDDEN, list.slice(0, 100));
         await logEvent(db, "settings", `Мини-апп: игра ${id} ${body.hidden ? "скрыта" : "показана"}`);
         return maJson({ ok: true, hidden: list });
+      }
+
+      if (path === "/api/admin/off") {
+        const keys = (Array.isArray(body.keys) ? body.keys : []).map(clean).filter((k) => /^[a-z0-9_]{1,30}(:[^:]{1,60})?$/i.test(k)).slice(0, 500);
+        if (!keys.length) return maJson({ error: "bad_input" }, 400);
+        await setShopOff(db, keys, !!body.off);
+        await logEvent(db, "settings", `Мини-апп: тех. работы ${body.off ? "вкл" : "выкл"}: ${keys.join(", ").slice(0, 300)}`);
+        return maJson({ ok: true, off: [...(await getShopOff(db))] });
       }
 
       if (path === "/api/admin/price") {
