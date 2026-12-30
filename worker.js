@@ -464,6 +464,19 @@ const CATALOG = {
       { id: "ff_lvl30", name: "🎫 Пропуск прокачки 30 lvl", price: 120, provider: "mvp", providerProductId: "ff.cis.lvl.30", fixed: true, popup: "💎 В игре: 350", warn: true },
     ],
   },
+  // PUBG WOW Coins у Epinby (категория 177, product_id из таблицы).
+  pubg_wow: {
+    name: "PUBG Mobile — WOW Coins",
+    inputType: "pubg_id",
+    items: [
+      { id: "wow_60", name: "60 WOW Coins", price: 84, provider: "epinby", epinbyProductId: 2715, epinbyName: "60 WOW Coins", fixed: true },
+      { id: "wow_325", name: "325 WOW Coins", price: 435, provider: "epinby", epinbyProductId: 2713, epinbyName: "325 WOW Coins", fixed: true },
+      { id: "wow_660", name: "660 WOW Coins", price: 868, provider: "epinby", epinbyProductId: 2716, epinbyName: "660 WOW Coins", fixed: true },
+      { id: "wow_1800", name: "1800 WOW Coins", price: 2160, provider: "epinby", epinbyProductId: 2712, epinbyName: "1800 WOW Coins", fixed: true },
+      { id: "wow_3850", name: "3850 WOW Coins", price: 4330, provider: "epinby", epinbyProductId: 2714, epinbyName: "3850 WOW Coins", fixed: true },
+      { id: "wow_8100", name: "8100 WOW Coins", price: 8690, provider: "epinby", epinbyProductId: 2717, epinbyName: "8100 WOW Coins", fixed: true },
+    ],
+  },
   // PUBG Mobile — поставщик MVP (раньше был Donix). Цены: у товаров, что уже были в магазине, прежние;
   // у новых цена = себестоимость MVP / 0.93 (при скидке 7% выходим в ноль), округлено вверх.
   pubg_uc: {
@@ -471,7 +484,7 @@ const CATALOG = {
     name: "PUBG Mobile — UC",
     inputType: "pubg_id",
     items: [
-      { id: "uc_60", name: "60 UC", price: 89, provider: "mvp", providerProductId: "pubg.global.60_uc", fixed: true },
+      { id: "uc_60", name: "60 UC", price: 82, provider: "mvp", providerProductId: "pubg.global.60_uc", fixed: true },
       { id: "uc_325", name: "300+25 UC", price: 439, provider: "mvp", providerProductId: "pubg.global.300_25_uc", fixed: true },
       { id: "uc_660", name: "600+60 UC", price: 889, provider: "mvp", providerProductId: "pubg.global.600_60_uc", fixed: true },
       { id: "uc_1800", name: "1500+300 UC", price: 2200, provider: "mvp", providerProductId: "pubg.global.1500_300_uc", fixed: true },
@@ -484,10 +497,11 @@ const CATALOG = {
     name: "PUBG Mobile — Prime",
     inputType: "pubg_id",
     items: [
-      { id: "prime_1m", name: "Prime 1 месяц", price: 89, provider: "mvp", providerProductId: "pubg.global.prime_1_mesyats", fixed: true },
+      { id: "prime_1w", name: "Prime 1 неделя", price: 35, provider: "epinby", fixed: true },
+      { id: "prime_1m", name: "Prime 1 месяц", price: 82, provider: "mvp", providerProductId: "pubg.global.prime_1_mesyats", fixed: true },
       { id: "prime_3m", name: "Prime 3 месяца", price: 270, provider: "mvp", providerProductId: "pubg.global.prime_3_mesyatsa", fixed: true },
-      { id: "prime_6m", name: "Prime 6 месяцев", price: 550, provider: "mvp", providerProductId: "pubg.global.prime_6_mesyatsev", fixed: true },
-      { id: "prime_12m", name: "Prime 12 месяцев", price: 1090, provider: "mvp", providerProductId: "pubg.global.prime_12_mesyatsev", fixed: true },
+      { id: "prime_6m", name: "Prime 6 месяцев", price: 500, provider: "mvp", providerProductId: "pubg.global.prime_6_mesyatsev", fixed: true },
+      { id: "prime_12m", name: "Prime 12 месяцев", price: 1000, provider: "mvp", providerProductId: "pubg.global.prime_12_mesyatsev", fixed: true },
     ],
   },
   pubg_primeplus: {
@@ -495,10 +509,10 @@ const CATALOG = {
     name: "PUBG Mobile — Prime+",
     inputType: "pubg_id",
     items: [
-      { id: "primeplus_1m", name: "Prime Plus 1 месяц", price: 899, provider: "mvp", providerProductId: "pubg.global.prime_plus_1_mesyats", fixed: true },
+      { id: "primeplus_1m", name: "Prime Plus 1 месяц", price: 840, provider: "mvp", providerProductId: "pubg.global.prime_plus_1_mesyats", fixed: true },
       { id: "primeplus_3m", name: "Prime Plus 3 месяца", price: 2600, provider: "mvp", providerProductId: "pubg.global.prime_plus_3_mesyatsa", fixed: true },
-      { id: "primeplus_6m", name: "Prime Plus 6 месяцев", price: 5150, provider: "mvp", providerProductId: "pubg.global.prime_plus_6_mesyatsev", fixed: true },
-      { id: "primeplus_12m", name: "Prime Plus 12 месяцев", price: 10500, provider: "mvp", providerProductId: "pubg.global.prime_plus_12_mesyatsev", fixed: true },
+      { id: "primeplus_6m", name: "Prime Plus 6 месяцев", price: 4950, provider: "mvp", providerProductId: "pubg.global.prime_plus_6_mesyatsev", fixed: true },
+      { id: "primeplus_12m", name: "Prime Plus 12 месяцев", price: 9949, provider: "mvp", providerProductId: "pubg.global.prime_plus_12_mesyatsev", fixed: true },
     ],
   },
   pubg_pass: {
@@ -506,9 +520,9 @@ const CATALOG = {
     name: "PUBG Mobile — Элитный пропуск",
     inputType: "pubg_id",
     items: [
-      { id: "pass_100", name: "Элитный пропуск 1-100 LVL", price: 1079, provider: "mvp", providerProductId: "pubg.global.elitnyy_propusk_1_100_lvl", fixed: true },
-      { id: "pass_plus_100", name: "Элитный пропуск Plus 1-100 LVL", price: 2587, provider: "mvp", providerProductId: "pubg.global.elitnyy_propusk_plus_1_100_lvl", fixed: true },
-      { id: "pass_50", name: "Элитный пропуск 1-50 LVL", price: 535, provider: "mvp", providerProductId: "pubg.global.elitnyy_propusk_1_50_lvl", fixed: true },
+      { id: "pass_100", name: "Элитный пропуск 1-100 LVL", price: 1019, provider: "mvp", providerProductId: "pubg.global.elitnyy_propusk_1_100_lvl", fixed: true },
+      { id: "pass_plus_100", name: "Элитный пропуск Plus 1-100 LVL", price: 2489, provider: "mvp", providerProductId: "pubg.global.elitnyy_propusk_plus_1_100_lvl", fixed: true },
+      { id: "pass_50", name: "Элитный пропуск 1-50 LVL", price: 499, provider: "mvp", providerProductId: "pubg.global.elitnyy_propusk_1_50_lvl", fixed: true },
     ],
   },
   pubg_packs: {
@@ -516,9 +530,9 @@ const CATALOG = {
     name: "PUBG Mobile — Наборы",
     inputType: "pubg_id",
     items: [
-      { id: "pack_first", name: "First Purchase Pack", price: 90, provider: "mvp", providerProductId: "pubg.global.first_purchase_pack", fixed: true },
-      { id: "pack_mythic", name: "Mythic Emblem Pack", price: 440, provider: "mvp", providerProductId: "pubg.global.mythic_emblem_pack", fixed: true },
-      { id: "pack_firearm", name: "Upgradable Firearm Materials Pack", price: 264, provider: "mvp", providerProductId: "pubg.global.upgradable_firearm_materials_pack", fixed: true },
+      { id: "pack_first", name: "First Purchase Pack", price: 82, provider: "mvp", providerProductId: "pubg.global.first_purchase_pack", fixed: true },
+      { id: "pack_mythic", name: "Mythic Emblem Pack", price: 410, provider: "mvp", providerProductId: "pubg.global.mythic_emblem_pack", fixed: true },
+      { id: "pack_firearm", name: "Upgradable Firearm Materials Pack", price: 250, provider: "mvp", providerProductId: "pubg.global.upgradable_firearm_materials_pack", fixed: true },
     ],
   },
   pubg_weekly: {
@@ -526,9 +540,9 @@ const CATALOG = {
     name: "PUBG Mobile — Еженедельно",
     inputType: "pubg_id",
     items: [
-      { id: "weekly_1", name: "Weekly Deal Pack 1", price: 89, provider: "mvp", providerProductId: "pubg.global.weekly_deal_pack_1", fixed: true },
-      { id: "weekly_2", name: "Weekly Deal Pack 2", price: 264, provider: "mvp", providerProductId: "pubg.global.weekly_deal_pack_2", fixed: true },
-      { id: "weekly_mythic", name: "Weekly Mythic Emblem Value Pack", price: 264, provider: "mvp", providerProductId: "pubg.global.weekly_mythic_emblem_value_pack", fixed: true },
+      { id: "weekly_1", name: "Weekly Deal Pack 1", price: 81, provider: "mvp", providerProductId: "pubg.global.weekly_deal_pack_1", fixed: true },
+      { id: "weekly_2", name: "Weekly Deal Pack 2", price: 243, provider: "mvp", providerProductId: "pubg.global.weekly_deal_pack_2", fixed: true },
+      { id: "weekly_mythic", name: "Weekly Mythic Emblem Value Pack", price: 243, provider: "mvp", providerProductId: "pubg.global.weekly_mythic_emblem_value_pack", fixed: true },
     ],
   },
   mlbb: {
@@ -852,12 +866,13 @@ for (const it of CATALOG.freefire.items) {
 /* PUBG Mobile у Epinby: product_id и название (для сверки). Категория 32 (AUTO TOPUP) и 223 (UC, Global).
    Поставщик по умолчанию остаётся MVP; переключение на Epinby — в админке «🔀 Поставщики». */
 const EPINBY_PUBG = {
-  uc_60: [3436, "60 UC"],
+  uc_60: [8067, "60 UC"],
   uc_325: [3437, "325 UC"],
   uc_660: [3438, "660 UC"],
   uc_1800: [3439, "1800 UC"],
   uc_3850: [3440, "3850 UC"],
   uc_8100: [3441, "8100 UC"],
+  prime_1w: [8052, "Prime (1 Week)"],
   prime_1m: [888, "Prime (1 Month)"],
   prime_3m: [890, "Prime (3 Months)"],
   prime_6m: [891, "Prime (6 Months)"],
@@ -2329,6 +2344,7 @@ function pubgMenuKeyboard(lang) {
     [btn("UC", "cat:pubg_uc"), btn("Prime", "cat:pubg_prime")],
     [btn("Prime+", "cat:pubg_primeplus"), btn("Пропуска", "cat:pubg_pass")],
     [btn("Наборы", "cat:pubg_packs"), btn("Еженедельно", "cat:pubg_weekly")],
+    [btn("WOW Coins", "cat:pubg_wow")],
     [btn(t(lang, "btn_back"), "menu:auto")],
   ]);
 }
@@ -5088,6 +5104,7 @@ const CATALOG_LABELS = {
   pubg_pass: "PUBG — Элитный пропуск",
   pubg_packs: "PUBG — Наборы",
   pubg_weekly: "PUBG — Еженедельно",
+  pubg_wow: "PUBG — WOW Coins",
   mlbb: "Mobile Legends",
   genshin: "Genshin Impact",
   tg_stars: "Telegram Stars",
@@ -6620,6 +6637,7 @@ const mvpSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let PROVIDER_OV = {};
 let PROVIDER_OV_AT = 0;
 const ML_PRICES_V = "2026-12-14"; // меняйте строку, чтобы заново записать цены Mobile Legends из кода
+const PUBG_PRICES_V = "2026-12-30"; // меняйте строку, чтобы заново записать цены PUBG из кода
 let STARS_PROV = "donix"; // кто выдаёт Telegram Stars: "donix" | "epinby" (переключается в «Настройки»)
 const PROVIDER_LABELS = { donix: "Donix", mvp: "MVP", epinby: "Epinby" };
 const PROVIDER_ICONS = { donix: "🟠", mvp: "🟣", epinby: "🟢" };
@@ -6633,6 +6651,13 @@ async function loadProviderOverrides(db) {
     if ((await db.get("config:ml_prices_v")) !== ML_PRICES_V) {
       for (const it of CATALOG.mlbb.items) await setPriceOverride(db, "mlbb", it.id, it.price);
       await db.put("config:ml_prices_v", ML_PRICES_V);
+    }
+    if ((await db.get("config:pubg_prices_v")) !== PUBG_PRICES_V) {
+      for (const [ck, cat] of Object.entries(CATALOG)) {
+        if (!ck.startsWith("pubg_")) continue;
+        for (const it of cat.items) await setPriceOverride(db, ck, it.id, it.price);
+      }
+      await db.put("config:pubg_prices_v", PUBG_PRICES_V);
     }
   } catch (e) {
     console.log("loadProviderOverrides error", String(e));
