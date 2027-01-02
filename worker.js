@@ -4818,9 +4818,19 @@ async function handleMessage(env, db, msg) {
       return;
     }
     state.data.serverId = text;
+    // Проверяем игрока у Epinby сразу, чтобы в заказе был ник. Деньги не списываются.
+    const mlItem = findItemBase(state.data.catKey, state.data.itemId);
+    const mlCheck = mlItem
+      ? await epinbyValidateForItem(env, db, mlItem, state.data.playerId, state.data.serverId)
+      : { state: "down", nick: null };
+    if (mlCheck.state === "invalid") {
+      await sendMessage(env, chatId, t(lang, "invalid_game_id"), ikb([[btn(t(lang, "btn_home"), "menu:home")]]));
+      return; // состояние сохраняем: можно сразу отправить Server ID ещё раз
+    }
     const uidData = {
       "Player ID": state.data.playerId,
       "Server ID": state.data.serverId,
+      ...(mlCheck.nick ? { "Ник": mlCheck.nick } : {}),
     };
     const prompt = await buildOrderConfirmPrompt(env, db, lang, userId, state.data, uidData);
     const order = await createOrder(db, {
@@ -6669,7 +6679,7 @@ async function loadProviderOverrides(db) {
 function providerAvailable(item, prov) {
   if (!item || item.baseProvider === "manual") return false;
   if (prov === "epinby") return !!item.epinbyProductId;
-  if (prov === "mvp") return !!item.providerProductId;
+  if (prov === "mvp") return !!item.providerProductId && !String(item.id).startsWith("ml_"); // Mobile Legends: MVP не используем
   if (prov === "donix") return !!item.sku || item.baseProvider === "donix";
   return false;
 }
@@ -8335,7 +8345,10 @@ async function maCreateOrder(env, db, tu, b, ctx) {
       const uid = clean(b.uid);
       const sid = clean(b.sid);
       if (uid.length < 2 || uid.length > 64 || !sid || sid.length > 32) return { error: "bad_input" };
-      uidData = { "Player ID": uid, "Server ID": sid };
+      // Проверяем игрока у Epinby, чтобы в заказе был ник (деньги не списываются).
+      const mlChk = await epinbyValidateForItem(env, db, item, uid, sid);
+      if (mlChk.state === "invalid") return { error: "bad_id" };
+      uidData = { "Player ID": uid, "Server ID": sid, ...(mlChk.nick ? { "Ник": mlChk.nick } : {}) };
     } else if (cat.inputType === "tg_username") {
       const un = getUsername();
       if (!un) return { error: "bad_username" };
