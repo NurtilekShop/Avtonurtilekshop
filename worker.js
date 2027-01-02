@@ -7237,7 +7237,7 @@ async function routeMvpWebhook(env, db, request, ctx) {
 const EPINBY_BASE = "https://epinby.com/api/v1";
 const EPINBY_CATEGORY_ID = 20;
 const EPINBY_CATEGORY_IDS = [20, 32, 223, 402];
-const EPINBY_GAME_IDS = [11]; // Mobile Legends Global (категорию задавать не нужно — берём по game_id) // Free Fire CIS, PUBG AUTO TOPUP, PUBG WEB AUTO (Global)
+const EPINBY_GAME_IDS = [6]; // Mobile Legends Global (категорию задавать не нужно — берём по game_id) // Free Fire CIS, PUBG AUTO TOPUP, PUBG WEB AUTO (Global)
 const EPINBY_DEFAULT_RATE = 90; // сом за $1: защита от убыточного заказа (меняется командой /epinbyrate)
 const EPINBY_EVENT_TTL_SEC = 7 * 24 * 60 * 60;
 
@@ -7446,7 +7446,7 @@ async function processEpinbyOrderInner(env, db, order, lang, chatId, isRetry) {
     // Если часть каталога не загрузилась, не отменяем заказ, а оставляем «paid» для повтора.
     if (!prod && catalog.errors.length) throw new Error(`каталог Epinby загружен не полностью (${catalog.errors.join("; ")})`);
     if (!prod) return failOrder(`товар ${productId} пропал из каталога Epinby (категория ${EPINBY_CATEGORY_ID})`);
-    const norm = (s) => String(s || "").trim().toLowerCase();
+    const norm = (s) => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
     if (item.epinbyName && norm(prod.name) !== norm(item.epinbyName)) {
       return failOrder(`название товара ${productId} изменилось: «${prod.name}», ожидалось «${item.epinbyName}»`);
     }
@@ -8727,6 +8727,18 @@ async function handleMiniApi(env, db, request, ctx) {
     if (path === "/api/check-id" && request.method === "POST") {
       // Проверка игрового ID: возвращает ник игрока (только для игр, где поставщик умеет проверять).
       const catKey = String(body.cat || "").trim();
+      if (catKey === "mlbb") {
+        // Mobile Legends: проверка через Epinby по Player ID + Server ID (деньги не списываются)
+        const mlUid = String(body.uid == null ? "" : body.uid).trim();
+        const mlSid = String(body.sid == null ? "" : body.sid).trim();
+        if (mlUid.length < 2 || mlUid.length > 64 || !mlSid || mlSid.length > 32) return maJson({ error: "bad_input" }, 400);
+        const mlItem = await findItem(db, catKey, String(body.item || "").trim());
+        if (!mlItem) return maJson({ error: "bad_input" }, 400);
+        const mlv = await epinbyValidateForItem(env, db, mlItem, mlUid, mlSid);
+        if (mlv.state === "invalid") return maJson({ error: "bad_id" }, 400);
+        if (mlv.state === "down") return maJson({ error: "unavailable" }, 503);
+        return maJson({ nick: mlv.nick || null });
+      }
       const cat = CATALOG[catKey];
       if (!cat || !cat.validateNick) return maJson({ skip: true });
       const uid = String(body.uid == null ? "" : body.uid).trim();
